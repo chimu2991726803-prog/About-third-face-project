@@ -11,6 +11,7 @@ const MODEL_URL =
 const MEDIAPIPE_VERSION = '1.1.1';
 const MEDIAPIPE_JS = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/vision_bundle.mjs`;
 const MEDIAPIPE_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
+const ASSET_MANIFEST_URL = './assets/felt-face-assets-pack/assets/manifest.json';
 
 // To change the game, edit these rounds. No fixed positions / facial slots.
 const ROUNDS = [
@@ -19,35 +20,9 @@ const ROUNDS = [
   { type: 'mouth',goal: 1, label: '嘴巴',  title: '一张嘴巴',   prompt: '即使嘴巴落在额头上，以后仍能跟随你张嘴。' },
   { type: 'brow', goal: 2, label: '眉毛',  title: '两条眉毛',   prompt: '最后是眉毛，别担心它们是否对称。' },
 ];
-const FEATURE_SIZES = {eye:[76,56],nose:[64,66],mouth:[98,61],brow:[99,47]};
-const STYLES = {
-  eye: [
-    {name:'蜜糖眼睛',style:'classic',iris:'#aa744f'},
-    {name:'湖蓝毛毡眼睛',style:'classic',iris:'#7399a8'},
-    {name:'苔绿色星星眼睛',style:'star',iris:'#7f9673'},
-    {name:'纽扣眼睛',style:'button',iris:'#61535a'},
-    {name:'月桂刺绣眼睛',style:'embroidered',iris:'#986c7b'},
-  ],
-  nose: [
-    {name:'布艺圆鼻',style:'round',color:'#bf8479'},
-    {name:'三角粉鼻',style:'triangle',color:'#c9898a'},
-    {name:'褐色纽扣鼻',style:'button',color:'#af7d60'},
-    {name:'珊瑚爱心鼻',style:'heart',color:'#c97f83'},
-  ],
-  mouth: [
-    {name:'微笑嘴巴',style:'smile'},
-    {name:'绣线嘴巴',style:'stitched'},
-    {name:'惊讶张嘴',style:'open'},
-    {name:'露齿笑嘴巴',style:'teeth'},
-    {name:'莓果爱心嘴',style:'heart'},
-  ],
-  brow: [
-    {name:'拱形眉毛',style:'arched',color:'#745548'},
-    {name:'直直的眉毛',style:'straight',color:'#aa7767'},
-    {name:'歪歪的眉毛',style:'crooked',color:'#73625f'},
-    {name:'赤茶眉毛',style:'arched',color:'#ad7774'},
-  ],
-};
+const FEATURE_TYPES = ROUNDS.map(round => round.type);
+const FEATURE_MAX_EDGE = {eye:82,nose:70,mouth:96,brow:108};
+const featureAssets = Object.fromEntries(FEATURE_TYPES.map(type => [type,[]]));
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
 const faceTarget = $('faceTarget');
@@ -59,7 +34,7 @@ const overlay = $('transitionOverlay');
 const roundEls = [...document.querySelectorAll('.round-item')];
 
 let currentRound = 0;
-let gameMode = 'catch'; // catch | transitioning | expression
+let gameMode = 'loading'; // loading | catch | transitioning | expression
 let catchCount = ROUNDS.map(() => 0);
 let falling = [];
 let attached = [];
@@ -81,6 +56,7 @@ let filteredBlink = 0;
 let faceMetrics = {};
 let toastTimer;
 let manualExpressionEnd = 0;
+let assetsReady = false;
 
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const lerp = (a,b,t) => a+(b-a)*t;
@@ -100,14 +76,61 @@ function setCameraStatus(text,kind='') {
 }
 function setModelStatus(text) { $('modelFlag').textContent=text; }
 
+async function preloadImage(src) {
+  await new Promise((resolve,reject)=>{
+    const image=new Image();
+    image.onload=resolve;
+    image.onerror=()=>reject(new Error(`PNG 素材无法读取：${src}`));
+    image.src=src;
+  });
+}
+
+async function loadFeatureAssets() {
+  const requestedUrl=new URL(ASSET_MANIFEST_URL,location.href);
+  const response=await fetch(requestedUrl,{cache:'no-store'});
+  if(!response.ok)throw new Error(`manifest.json 读取失败（HTTP ${response.status}）`);
+  const manifest=await response.json();
+  if(!Array.isArray(manifest.assets))throw new Error('manifest.json 缺少 assets 数组');
+
+  // manifest 的 src 以素材包根目录为基准（例如 assets/eyes/...）。
+  const manifestUrl=new URL(response.url||requestedUrl.href);
+  const packRoot=new URL('../',manifestUrl);
+  for(const type of FEATURE_TYPES)featureAssets[type].length=0;
+
+  for(const item of manifest.assets){
+    if(!FEATURE_TYPES.includes(item.type))continue;
+    if(typeof item.src!=='string' || !item.src || !Number(item.width) || !Number(item.height))continue;
+    featureAssets[item.type].push({
+      ...item,
+      width:Number(item.width),
+      height:Number(item.height),
+      url:new URL(item.src,packRoot).href,
+    });
+  }
+
+  for(const type of FEATURE_TYPES){
+    if(!featureAssets[type].length)throw new Error(`manifest.json 中没有可用的 ${type} 素材`);
+  }
+  await Promise.all(FEATURE_TYPES.flatMap(type=>featureAssets[type]).map(asset=>preloadImage(asset.url)));
+  assetsReady=true;
+}
+
+function featureDimensions(asset) {
+  const edge=FEATURE_MAX_EDGE[asset.type];
+  const ratio=asset.width/asset.height;
+  return ratio>=1 ? [edge,edge/ratio] : [edge*ratio,edge];
+}
+
 function createPart(type) {
-  const variant=pick(STYLES[type]);
+  const asset=pick(featureAssets[type]);
+  if(!asset)throw new Error(`五官素材尚未就绪：${type}`);
   const dom=document.createElement('div');
-  const dims=FEATURE_SIZES[type];
+  const dims=featureDimensions(asset);
   dom.className=`feature ${type}-feature`;
   dom.dataset.type=type;
-  dom.dataset.style=variant.style;
-  dom.setAttribute('aria-label',variant.name);
+  dom.dataset.assetId=asset.id;
+  dom.setAttribute('role','img');
+  dom.setAttribute('aria-label',asset.label||asset.id);
   dom.style.width=`${dims[0]}px`;
   dom.style.height=`${dims[1]}px`;
   dom.style.setProperty('--eye-scale',1);
@@ -118,24 +141,24 @@ function createPart(type) {
   dom.style.setProperty('--nose-tilt','0deg');
   dom.style.setProperty('--float-delay',`${rand(-2.5,0).toFixed(2)}s`);
   dom.style.setProperty('--float-duration',`${rand(2.2,3.4).toFixed(2)}s`);
-  if(type==='eye') {
-    dom.style.setProperty('--iris',variant.iris);
-    dom.innerHTML='<span class="feature-art"><span class="lash lash-left"></span><span class="eye-shape"><span class="iris"><span class="pupil"></span></span></span><span class="lash lash-right"></span></span>';
-  } else if(type==='nose') {
-    dom.style.setProperty('--nose-color',variant.color);
-    dom.innerHTML='<span class="feature-art"><span class="nose-shape"><span class="nose-stitches"></span></span></span>';
-  } else if(type==='mouth') {
-    dom.innerHTML='<span class="feature-art"><span class="mouth-shape"><span class="mouth-detail"></span></span></span>';
-  } else if(type==='brow') {
-    dom.style.setProperty('--brow-color',variant.color);
-    dom.innerHTML='<span class="feature-art"><span class="brow-shape"><span class="brow-fiber"></span></span></span>';
-  }
+  const expression=document.createElement('span');
+  expression.className='feature-expression';
+  const image=document.createElement('img');
+  image.className='feature-image';
+  image.src=asset.url;
+  image.alt='';
+  image.width=asset.width;
+  image.height=asset.height;
+  image.decoding='async';
+  image.draggable=false;
+  expression.appendChild(image);
+  dom.appendChild(expression);
   partsLayer.appendChild(dom);
   const sr=stageRect(); const fr=faceRect();
   // Drop lanes overlap the doll's entire face: it can land ANYWHERE inside the silhouette.
   const centerX=fr.left-sr.left+fr.width*rand(.08,.92);
   const wobble=rand(1.5,6.5);
-  const part={id:++nextId,el:dom,type,w:dims[0],h:dims[1],
+  const part={id:++nextId,el:dom,expressionEl:expression,asset,type,w:dims[0],h:dims[1],
     x:clamp(centerX-dims[0]/2,4,sr.width-dims[0]-4),y:-dims[1]-rand(0,65),
     fallSpeed:rand(95,135),gravity:rand(14,28),drift:rand(-9,9),wave:wobble,phase:rand(0,6.3),angle:rand(-18,18),
     attached:false,uv:null,
@@ -247,11 +270,13 @@ function updateRoundUI(){
 function resetGame(){
   clearTimeout(transitionTimer);
   clearFalling();for(const item of attached)item.el.remove();attached=[];
-  currentRound=0;catchCount=ROUNDS.map(()=>0);gameMode='catch';spawnClock=0;
+  currentRound=0;catchCount=ROUNDS.map(()=>0);gameMode=assetsReady?'catch':'loading';spawnClock=0;
   overlay.classList.add('hidden');
   blinkButton.innerHTML='◉ 模拟眨眼 <small>(空格)</small>';
   $('detectFeedback').textContent=cameraActive?'等待你眨眼 ...':'等待检测 ...';
-  updateRoundUI();createPart('eye');toast('重新开始：接住两只眼睛。');
+  updateRoundUI();
+  if(assetsReady){createPart('eye');toast('重新开始：接住两只眼睛。');}
+  else toast('毛毡 PNG 素材仍在加载，请稍候。');
 }
 
 // --- MediaPipe / camera (camera permission is ALWAYS requested first) ---
@@ -413,6 +438,7 @@ function applyExpressions(now){
 }
 function manualBlink(){
   if(gameMode==='transitioning')return;
+  if(gameMode==='loading'){toast('毛毡 PNG 素材仍在加载，请稍候。');return;}
   if(gameMode==='expression'){
     manualExpressionEnd=performance.now()+650;
     toast('测试表情：眨眼、张嘴、微笑。');
@@ -466,7 +492,21 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('resize',onResize);
 window.addEventListener('beforeunload',()=>{if(stream)stream.getTracks().forEach(t=>t.stop());});
 
-updateRoundUI();
-createPart('eye');
-requestAnimationFrame(renderFrame);
-console.info('[Blink & Stitch] Ready. Press Space to test without a camera.');
+async function initializeGame(){
+  updateRoundUI();
+  requestAnimationFrame(renderFrame);
+  try{
+    await loadFeatureAssets();
+    gameMode='catch';
+    createPart('eye');
+    $('detectFeedback').textContent='毛毡 PNG 素材已就绪，等待眨眼 ...';
+    console.info('[Blink & Stitch] PNG assets ready.',Object.fromEntries(FEATURE_TYPES.map(type=>[type,featureAssets[type].length])));
+  }catch(error){
+    console.error('[Blink & Stitch] Asset load error:',error);
+    $('detectFeedback').textContent=`素材加载失败：${error.message}`;
+    toast('毛毡素材加载失败，请通过项目启动脚本或 localhost 打开。');
+  }
+}
+
+initializeGame();
+console.info('[Blink & Stitch] Initializing. Press Space to test without a camera.');

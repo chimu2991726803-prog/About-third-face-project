@@ -1,0 +1,396 @@
+{
+  "version": "1.0",
+  "description": "BLINK & STITCH 毛毡五官单体 PNG 素材包",
+  "assets": [
+    {
+      "id": "eye_01_brown_open",
+      "type": "eye",
+      "label": "棕色睁眼",
+      "src": "assets/eyes/eye_01_brown_open.png",
+      "width": 363,
+      "height": 327,
+      "state": "open"
+    },
+    {
+      "id": "eye_02_blue_open",
+      "type": "eye",
+      "label": "蓝色睁眼",
+      "src": "assets/eyes/eye_02_blue_open.png",
+      "width": 356,
+      "height": 326,
+      "state": "open"
+    },
+    {
+      "id": "eye_03_green_open",
+      "type": "eye",
+      "label": "绿色睁眼",
+      "src": "assets/eyes/eye_03_green_open.png",
+      "width": 357,
+      "height": 316,
+      "state": "open"
+    },
+    {
+      "id": "eye_04_black_button",
+      "type": "eye",
+      "label": "黑色纽扣眼",
+      "src": "assets/eyes/eye_04_black_button.png",
+      "width": 361,
+      "height": 335,
+      "state": "open"
+    },
+    {
+      "id": "eye_05_star_pupil",
+      "type": "eye",
+      "label": "星星瞳孔眼",
+      "src": "assets/eyes/eye_05_star_pupil.png",
+      "width": 366,
+      "height": 339,
+      "state": "open"
+    },
+    {
+      "id": "eye_06_sleepy_closed",
+      "type": "eye",
+      "label": "刺绣闭眼",
+      "src": "assets/eyes/eye_06_sleepy_closed.png",
+      "width": 364,
+      "height": 322,
+      "state": "closed"
+    },
+    {
+      "id": "eye_07_wink",
+      "type": "eye",
+      "label": "眨眼图案",
+      "src": "assets/eyes/eye_07_wink.png",
+      "width": 360,
+      "height": 330,
+      "state": "wink"
+    },
+    {
+      "id": "eye_08_glossy_brown_open",
+      "type": "eye",
+      "label": "大号亮棕眼",
+      "src": "assets/eyes/eye_08_glossy_brown_open.png",
+      "width": 396,
+      "height": 362,
+      "state": "open"
+    },
+    {
+      "id": "nose_01_triangle_pink",
+      "type": "nose",
+      "label": "粉色三角鼻",
+      "src": "assets/noses/nose_01_triangle_pink.png",
+      "width": 327,
+      "height": 310
+    },
+    {
+      "id": "nose_02_bear_brown",
+      "type": "nose",
+      "label": "棕色小熊鼻",
+      "src": "assets/noses/nose_02_bear_brown.png",
+      "width": 365,
+      "height": 319
+    },
+    {
+      "id": "nose_03_heart_pink",
+      "type": "nose",
+      "label": "粉色爱心鼻",
+      "src": "assets/noses/nose_03_heart_pink.png",
+      "width": 352,
+      "height": 328
+    },
+    {
+      "id": "nose_04_red_round",
+      "type": "nose",
+      "label": "红色圆鼻",
+      "src": "assets/noses/nose_04_red_round.png",
+      "width": 332,
+      "height": 329
+    },
+    {
+      "id": "nose_05_oval_embroidered",
+      "type": "nose",
+      "label": "椭圆刺绣鼻",
+      "src": "assets/noses/nose_05_oval_embroidered.png",
+      "width": 321,
+      "height": 250
+    },
+    {
+      "id": "nose_06_button_beige",
+      "type": "nose",
+      "label": "米色纽扣鼻",
+      "src": "assets/noses/nose_06_button_beige.png",
+      "width": 343,
+      "height": 350
+    },
+    {
+      "id": "nose_07_cat_pink",
+      "type": "nose",
+      "label": "猫咪绣线鼻",
+      "src": "assets/noses/nose_07_cat_pink.png",
+      "width": 339,
+      "height": 255
+    },
+    {
+      "id": "nose_08_peach_plush",
+      "type": "nose",
+      "label": "蜜桃立体鼻",
+      "src": "assets/noses/nose_08_peach_plush.png",
+      "width": 378,
+      "height": 292
+    },
+    {
+      "id": "mouth_01_smile_closed",
+      "type": "mouth",
+      "label": "细线微笑嘴",
+      "src": "assets/mouths/mouth_01_smile_closed.png",
+      "width": 364,
+      "height": 367,
+      "state": "closed"
+    },
+    {
+      "id": "mouth_02_tongue_open",
+      "type": "mouth",
+      "label": "吐舌张嘴笑",
+      "src": "assets/mouths/mouth_02_tongue_open.png",
+      "width": 370,
+      "height": 366,
+      "state": "open"
+    },
+    {
+      "id": "mouth_03_teeth_grin",
+      "type": "mouth",
+      "label": "露齿笑嘴",
+      "src": "assets/mouths/mouth_03_teeth_grin.png",
+      "width": 370,
+      "height": 367,
+      "state": "smile"
+    },
+    {
+      "id": "mouth_04_heart_lips",
+      "type": "mouth",
+      "label": "爱心嘴唇",
+      "src": "assets/mouths/mouth_04_heart_lips.png",
+      "width": 365,
+      "height": 366,
+      "state": "closed"
+    },
+    {
+      "id": "mouth_05_wavy_nervous",
+      "type": "mouth",
+      "label": "波浪紧张嘴",
+      "src": "assets/mouths/mouth_05_wavy_nervous.png",
+      "width": 364,
+      "height": 368,
+      "state": "closed"
+    },
+    {
+      "id": "mouth_06_surprised_open",
+      "type": "mouth",
+      "label": "惊讶圆嘴",
+      "src": "assets/mouths/mouth_06_surprised_open.png",
+      "width": 371,
+      "height": 368,
+      "state": "open"
+    },
+    {
+      "id": "mouth_07_smirk_closed",
+      "type": "mouth",
+      "label": "歪嘴微笑",
+      "src": "assets/mouths/mouth_07_smirk_closed.png",
+      "width": 370,
+      "height": 368,
+      "state": "closed"
+    },
+    {
+      "id": "mouth_08_laugh_open",
+      "type": "mouth",
+      "label": "张嘴大笑",
+      "src": "assets/mouths/mouth_08_laugh_open.png",
+      "width": 366,
+      "height": 367,
+      "state": "open"
+    },
+    {
+      "id": "brow_01_soft_brown",
+      "type": "brow",
+      "label": "柔和棕眉",
+      "src": "assets/brows/brow_01_soft_brown.png",
+      "width": 376,
+      "height": 213
+    },
+    {
+      "id": "brow_02_thick_dark",
+      "type": "brow",
+      "label": "浓黑眉",
+      "src": "assets/brows/brow_02_thick_dark.png",
+      "width": 390,
+      "height": 236
+    },
+    {
+      "id": "brow_03_short_caramel",
+      "type": "brow",
+      "label": "焦糖短眉",
+      "src": "assets/brows/brow_03_short_caramel.png",
+      "width": 301,
+      "height": 192
+    },
+    {
+      "id": "brow_04_high_arch",
+      "type": "brow",
+      "label": "高挑弯眉",
+      "src": "assets/brows/brow_04_high_arch.png",
+      "width": 384,
+      "height": 239
+    },
+    {
+      "id": "brow_05_upward_curve",
+      "type": "brow",
+      "label": "上扬弯眉",
+      "src": "assets/brows/brow_05_upward_curve.png",
+      "width": 361,
+      "height": 251
+    },
+    {
+      "id": "brow_06_sleepy_curve",
+      "type": "brow",
+      "label": "低垂弯眉",
+      "src": "assets/brows/brow_06_sleepy_curve.png",
+      "width": 354,
+      "height": 209
+    },
+    {
+      "id": "brow_07_lash_detail",
+      "type": "brow",
+      "label": "刺绣睫毛眉",
+      "src": "assets/brows/brow_07_lash_detail.png",
+      "width": 357,
+      "height": 225
+    },
+    {
+      "id": "brow_08_braided_yarn",
+      "type": "brow",
+      "label": "编织毛线眉",
+      "src": "assets/brows/brow_08_braided_yarn.png",
+      "width": 382,
+      "height": 213
+    },
+    {
+      "id": "cheek_01_soft_pink",
+      "type": "cheek",
+      "label": "淡粉圆腮红",
+      "src": "assets/cheeks/cheek_01_soft_pink.png",
+      "width": 348,
+      "height": 347
+    },
+    {
+      "id": "cheek_02_bright_pink",
+      "type": "cheek",
+      "label": "亮粉圆腮红",
+      "src": "assets/cheeks/cheek_02_bright_pink.png",
+      "width": 349,
+      "height": 347
+    },
+    {
+      "id": "cheek_03_heart",
+      "type": "cheek",
+      "label": "爱心腮红",
+      "src": "assets/cheeks/cheek_03_heart.png",
+      "width": 366,
+      "height": 330
+    },
+    {
+      "id": "cheek_04_spiral",
+      "type": "cheek",
+      "label": "旋涡腮红",
+      "src": "assets/cheeks/cheek_04_spiral.png",
+      "width": 357,
+      "height": 355
+    },
+    {
+      "id": "decoration_01_white_flower",
+      "type": "decoration",
+      "label": "白色花朵",
+      "src": "assets/decorations/decoration_01_white_flower.png",
+      "width": 376,
+      "height": 365
+    },
+    {
+      "id": "decoration_02_yellow_star",
+      "type": "decoration",
+      "label": "黄色星星",
+      "src": "assets/decorations/decoration_02_yellow_star.png",
+      "width": 357,
+      "height": 343
+    },
+    {
+      "id": "decoration_03_dark_button",
+      "type": "decoration",
+      "label": "深棕纽扣",
+      "src": "assets/decorations/decoration_03_dark_button.png",
+      "width": 252,
+      "height": 256
+    },
+    {
+      "id": "cheek_05_rose_oval",
+      "type": "cheek",
+      "label": "玫瑰椭圆腮红",
+      "src": "assets/cheeks/cheek_05_rose_oval.png",
+      "width": 424,
+      "height": 305
+    }
+  ],
+  "groups": {
+    "eye": [
+      "assets/eyes/eye_01_brown_open.png",
+      "assets/eyes/eye_02_blue_open.png",
+      "assets/eyes/eye_03_green_open.png",
+      "assets/eyes/eye_04_black_button.png",
+      "assets/eyes/eye_05_star_pupil.png",
+      "assets/eyes/eye_06_sleepy_closed.png",
+      "assets/eyes/eye_07_wink.png",
+      "assets/eyes/eye_08_glossy_brown_open.png"
+    ],
+    "nose": [
+      "assets/noses/nose_01_triangle_pink.png",
+      "assets/noses/nose_02_bear_brown.png",
+      "assets/noses/nose_03_heart_pink.png",
+      "assets/noses/nose_04_red_round.png",
+      "assets/noses/nose_05_oval_embroidered.png",
+      "assets/noses/nose_06_button_beige.png",
+      "assets/noses/nose_07_cat_pink.png",
+      "assets/noses/nose_08_peach_plush.png"
+    ],
+    "mouth": [
+      "assets/mouths/mouth_01_smile_closed.png",
+      "assets/mouths/mouth_02_tongue_open.png",
+      "assets/mouths/mouth_03_teeth_grin.png",
+      "assets/mouths/mouth_04_heart_lips.png",
+      "assets/mouths/mouth_05_wavy_nervous.png",
+      "assets/mouths/mouth_06_surprised_open.png",
+      "assets/mouths/mouth_07_smirk_closed.png",
+      "assets/mouths/mouth_08_laugh_open.png"
+    ],
+    "brow": [
+      "assets/brows/brow_01_soft_brown.png",
+      "assets/brows/brow_02_thick_dark.png",
+      "assets/brows/brow_03_short_caramel.png",
+      "assets/brows/brow_04_high_arch.png",
+      "assets/brows/brow_05_upward_curve.png",
+      "assets/brows/brow_06_sleepy_curve.png",
+      "assets/brows/brow_07_lash_detail.png",
+      "assets/brows/brow_08_braided_yarn.png"
+    ],
+    "cheek": [
+      "assets/cheeks/cheek_01_soft_pink.png",
+      "assets/cheeks/cheek_02_bright_pink.png",
+      "assets/cheeks/cheek_03_heart.png",
+      "assets/cheeks/cheek_04_spiral.png",
+      "assets/cheeks/cheek_05_rose_oval.png"
+    ],
+    "decoration": [
+      "assets/decorations/decoration_01_white_flower.png",
+      "assets/decorations/decoration_02_yellow_star.png",
+      "assets/decorations/decoration_03_dark_button.png"
+    ]
+  }
+}
