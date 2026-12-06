@@ -61,6 +61,59 @@
   pointer-events: none;
 }
 
+.stage-action {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--rose-dark);
+  font-size: 11px;
+  letter-spacing: .12em;
+}
+
+.camera-diagnostics {
+  display: grid;
+  gap: 5px;
+  margin: 13px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--stitch);
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.camera-diagnostics div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.camera-diagnostics dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 800;
+  text-align: right;
+}
+
+.hand-feedback {
+  margin: 10px 0 0;
+  padding: 7px 8px;
+  border: 1px dashed var(--stitch);
+  border-radius: 8px;
+  background: #f4e8db;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.hand-feedback[data-state="ready"] {
+  background: #edf0e5;
+  color: #4c6655;
+}
+
+.hand-feedback[data-state="event"],
+.hand-feedback[data-state="error"] {
+  background: #f5e5e4;
+  color: var(--rose-dark);
+}
+
 /* A gentle cue when one falling part is inside the doll face. */
 .ready-hint{position:absolute;top:18%;left:50%;transform:translateX(-50%) translateY(7px);z-index:12;opacity:0;pointer-events:none;background:#b55c70;color:#fff9ef;font-size:11px;font-weight:900;letter-spacing:.12em;border-radius:999px;padding:7px 13px;box-shadow:0 4px 10px #8b52663b;transition:opacity .2s,transform .2s;white-space:nowrap}.ready-hint.visible{opacity:1;transform:translateX(-50%) translateY(0)}
 

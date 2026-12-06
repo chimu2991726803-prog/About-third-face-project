@@ -1,13 +1,15 @@
 /**
  * BLINK & STITCH — a beginner-friendly MediaPipe prototype.
  * No framework / npm required. The camera is requested BEFORE MediaPipe loads.
- * MediaPipe Face Landmarker: detect blink + simple expression animation.
- * Use the on-screen button or Space to test the game without a camera.
+ * Face Landmarker drives blinks and expressions; Gesture Recognizer tracks hands.
+ * Use the on-screen button or Space, C, and G without a camera.
  */
 'use strict';
 
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const GESTURE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
 const MEDIAPIPE_VERSION = '1.1.1';
 const MEDIAPIPE_JS = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/vision_bundle.mjs`;
 const MEDIAPIPE_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
@@ -23,12 +25,18 @@ const FACE_CAPTURE = {
   ry: 23.5,
 };
 
-// To change the game, edit these rounds. No fixed positions / facial slots.
+const ACTIONS = {
+  BLINK: { label: '眨眼', key: '空格' },
+  CLAP: { label: '拍手', key: 'C' },
+  GRAB: { label: '握拳', key: 'G' },
+};
+const KEY_ACTIONS = { Space: 'BLINK', KeyC: 'CLAP', KeyG: 'GRAB' };
+
 const ROUNDS = [
-  { type: 'eye',  goal: 2, label: '眼睛',  title: '两只眼睛',   prompt: '当眼睛经过布娃娃的脸时，眨一下眼。' },
-  { type: 'nose', goal: 1, label: '鼻子',  title: '一只鼻子',   prompt: '鼻子可以落在脸上的任意位置。' },
-  { type: 'mouth',goal: 1, label: '嘴巴',  title: '一张嘴巴',   prompt: '即使嘴巴落在额头上，以后仍能跟随你张嘴。' },
-  { type: 'brow', goal: 2, label: '眉毛',  title: '两条眉毛',   prompt: '最后是眉毛，别担心它们是否对称。' },
+  { type: 'eye', goal: 2, label: '眼睛', title: '两只眼睛', action: 'BLINK' },
+  { type: 'nose', goal: 1, label: '鼻子', title: '一只鼻子', action: 'CLAP' },
+  { type: 'mouth', goal: 1, label: '嘴巴', title: '一张嘴巴', action: 'GRAB' },
+  { type: 'brow', goal: 2, label: '眉毛', title: '两条眉毛', action: 'GRAB' },
 ];
 const FEATURE_TYPES = ROUNDS.map(round => round.type);
 const FEATURE_MAX_EDGE = {eye:82,nose:70,mouth:96,brow:108};
@@ -39,10 +47,11 @@ const dollImage = $('dollImage');
 const faceTarget = $('faceTarget');
 const partsLayer = $('partsLayer');
 const video = $('webcam');
-const blinkButton = $('blinkBtn');
+const actionButton = $('blinkBtn');
 const cameraButton = $('cameraBtn');
 const overlay = $('transitionOverlay');
 const roundEls = [...document.querySelectorAll('.round-item')];
+const handGestures = new HandGestures();
 
 let currentRound = 0;
 let gameMode = 'loading'; // loading | catch | transitioning | expression
@@ -54,14 +63,17 @@ let spawnClock = 0;
 let previousAnimationTime = 0;
 let transitionTimer;
 let model = null;
+let handModel = null;
 let stream = null;
-let modelLoading = null;
+let visionRuntime = null;
 let lastVideoTime = -1;
+let lastHandVideoTime = -1;
+let lastHandDetectAt = -Infinity;
+let handMessageUntil = 0;
 let lastDetectAt = 0;
 let lastFaceSeenAt = 0;
 let cameraActive = false;
-let pendingBlink = false;
-let lastBlinkAt = 0;
+let lastBlinkAt = -Infinity;
 let blinkClosed = false;
 let filteredBlink = 0;
 let faceMetrics = {};
@@ -240,148 +252,337 @@ function freezePart(part) {
   fireworks(part);
 }
 
-function captureOnBlink() {
-  if(gameMode!=='catch') return;
-  const piece=findCatchCandidate();
-  if(!piece){$('detectFeedback').textContent='眨眼成功，但暂时没有五官经过脸部';return;}
-  freezePart(piece);
-  const index=currentRound;
-  catchCount[index]++;
-  $('detectFeedback').textContent=`✦ 接住了${piece.el.getAttribute('aria-label')}！`;
-  updateRoundUI();
-  if(catchCount[index]>=ROUNDS[index].goal){advanceRound();}
-}
+function attemptCapture(triggerType, simulated = false) {
+  if (gameMode !== 'catch') return;
 
-function clearFalling(){for(const item of falling)item.el.remove();falling=[];}
-function advanceRound(){
-  gameMode='transitioning';clearFalling();
-  const next=currentRound+1;
-  $('transitionText').textContent=next<ROUNDS.length?`下一轮：${ROUNDS[next].label}`:'你的娃娃，活过来了';
-  overlay.classList.remove('hidden');
-  clearTimeout(transitionTimer);
-  transitionTimer=setTimeout(()=>{
-    overlay.classList.add('hidden');
-    if(next>=ROUNDS.length) finishGame();
-    else {currentRound=next;gameMode='catch';spawnClock=0;createPart(ROUNDS[currentRound].type);updateRoundUI();}
-  },1350);
-}
-function finishGame(){
-  gameMode='expression';
-  $('roundLabel').textContent='ACTIVATE / 表情模式';
-  $('roundTitle').innerHTML='现在，<span>它会模仿你。</span>';
-  $('progressText').textContent='✓';
-  $('gameHint').textContent='试试眨眼、张嘴、微笑、挑眉：无论五官在哪里，它们都会响应。';
-  blinkButton.innerHTML='◉ 测试表情 <small>(空格)</small>';
-  for(const node of roundEls)node.classList.add('done');
-  $('detectFeedback').textContent='拼贴完成！五官已连接真实表情。';
-  toast('完成啦。让布娃娃模仿你的表情。');
-}
-function updateRoundUI(){
-  const round=ROUNDS[currentRound];
-  $('roundLabel').textContent=`ROUND ${String(currentRound+1).padStart(2,'0')} / ${round.label}`;
-  $('roundTitle').innerHTML=`接住 <span>${round.title}</span>`;
-  $('progressText').textContent=`${catchCount[currentRound]} / ${round.goal}`;
-  $('gameHint').textContent=round.prompt;
-  roundEls.forEach((el,i)=>{
-    el.classList.toggle('active',i===currentRound);
-    el.classList.toggle('done',i<currentRound);
-  });
-  catchCount.forEach((count,i)=>{
-    $(`roundCount${i}`).textContent=`${count} / ${ROUNDS[i].goal}`;
-  });
-}
-function resetGame(){
-  clearTimeout(transitionTimer);
-  clearFalling();for(const item of attached)item.el.remove();attached=[];
-  currentRound=0;catchCount=ROUNDS.map(()=>0);gameMode=assetsReady?'catch':'loading';spawnClock=0;
-  overlay.classList.add('hidden');
-  blinkButton.innerHTML='◉ 模拟眨眼 <small>(空格)</small>';
-  $('detectFeedback').textContent=cameraActive?'等待你眨眼 ...':'等待检测 ...';
-  updateRoundUI();
-  if(assetsReady){createPart('eye');toast('重新开始：接住两只眼睛。');}
-  else toast('毛毡 PNG 素材仍在加载，请稍候。');
-}
-
-// --- MediaPipe / camera (camera permission is ALWAYS requested first) ---
-async function toggleCamera(){
-  if(cameraActive){stopCamera();return;}
-  if(!navigator.mediaDevices?.getUserMedia){
-    setCameraStatus('无 Camera API：请使用 Chrome 的 localhost 或 HTTPS','error');
-    toast('无法申请相机：请通过 localhost 或 HTTPS 打开网页。');
+  const round = ROUNDS[currentRound];
+  const action = ACTIONS[triggerType];
+  if (!action) return;
+  $('lastAction').textContent = simulated ? `${triggerType}（模拟）` : triggerType;
+  if (triggerType !== round.action) {
+    if (simulated) $('detectFeedback').textContent = `本轮请用${ACTIONS[round.action].label}捕捉。`;
     return;
   }
-  cameraButton.disabled=true;
-  setCameraStatus('正在申请摄像头权限 ...');
-  try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}}});
-    video.srcObject=stream;
-    await video.play();
-    cameraActive=true;
-    $('cameraMessage').classList.add('hidden');
-    $('cameraLight').className='lamp on';$('liveLight').className='live-circle on';
-    $('cameraBrief').textContent='相机已开启';
-    cameraButton.textContent='◻ 关闭摄像头';
-    setCameraStatus('摄像头已开启，加载人脸模型 ...');
-    await loadFaceModel();
-  }catch(error){
-    console.error('[Camera/MediaPipe]',error);
-    // A model/network failure does NOT close the already working camera.
-    if(!cameraActive){
-      const explanation=error.name==='NotAllowedError'?'摄像头权限被拒绝，请检查 Chrome 的网站权限。':
-        error.name==='NotFoundError'?'未找到摄像头，请检查设备连接。':
-        `${error.name||'相机错误'}：${error.message||'请查看 Console'}`;
-      setCameraStatus(explanation,'error');toast(explanation);stopCamera(true);
-    }
-  }finally{cameraButton.disabled=false;}
-}
-function stopCamera(silent=false){
-  if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
-  video.srcObject=null;cameraActive=false;lastVideoTime=-1;filteredBlink=0;blinkClosed=false;
-  $('cameraMessage').classList.remove('hidden');
-  $('cameraLight').className='lamp';$('liveLight').className='live-circle';
-  $('cameraBrief').textContent='相机未启动';cameraButton.textContent='◉ 启动摄像头';
-  if(!silent){setCameraStatus('摄像头已关闭');toast('已关闭摄像头。可以继续用空格测试。');}
-  $('blinkFill').style.width='0%';$('blinkValue').textContent='0%';
+
+  const piece = findCatchCandidate();
+  if (!piece) {
+    $('detectFeedback').textContent = `已识别${action.label}，等五官经过脸部时再试。`;
+    return;
+  }
+
+  freezePart(piece);
+  catchCount[currentRound]++;
+  $('detectFeedback').textContent = `✦ 接住了${piece.el.getAttribute('aria-label')}！`;
+  updateRoundUI();
+  if (catchCount[currentRound] >= round.goal) advanceRound();
 }
 
-async function chooseModelPath(){
-  // Optional: if the local .task file exists, use it; otherwise use the official URL.
-  try{
-    const response=await fetch('./models/face_landmarker.task',{method:'HEAD',cache:'no-store'});
-    const length=Number(response.headers.get('content-length')||0);
-    if(response.ok && (length>100000 || response.headers.get('content-type')?.includes('octet-stream')))
-      return new URL('./models/face_landmarker.task',location.href).href;
-  }catch(_){}
-  return MODEL_URL;
+function clearFalling() {
+  for (const item of falling) item.el.remove();
+  falling = [];
 }
-async function loadFaceModel(){
-  if(model){setModelStatus('READY');setCameraStatus('模型就绪，正在寻找脸部','on');return;}
-  if(modelLoading){await modelLoading;return;}
-  modelLoading=(async()=>{
-    try{
-      setModelStatus('JS...');
-      const {FaceLandmarker,FilesetResolver}=await import(MEDIAPIPE_JS);
-      setModelStatus('WASM...');
-      const files=await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM);
-      setModelStatus('MODEL...');
-      const modelPath=await chooseModelPath();
-      const options={baseOptions:{modelAssetPath:modelPath,delegate:'CPU'},
-        runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true,
-        minFaceDetectionConfidence:0.5,minFacePresenceConfidence:0.5,minTrackingConfidence:0.5};
-      model=await FaceLandmarker.createFromOptions(files,options);
-      setModelStatus('READY');setCameraStatus('模型就绪，请正对摄像头','on');
-      toast('Face Landmarker 已就绪，可以用眨眼捕捉五官。');
-    }catch(error){
-      console.error('[MediaPipe] load error',error);
-      model=null;
-      setModelStatus('FAILED');
-      setCameraStatus('相机正常，但 MediaPipe 加载失败（检查网络/Console）','error');
-      toast('MediaPipe 模型未加载。可按空格测试，或检查 README 的离线模型方案。');
+
+function resetActionTracking() {
+  handGestures.reset();
+  handMessageUntil = 0;
+  filteredBlink = 0;
+  blinkClosed = true; // Observe open eyes before arming the next blink.
+  lastBlinkAt = -Infinity;
+}
+
+function advanceRound() {
+  gameMode = 'transitioning';
+  clearFalling();
+  handGestures.reset();
+  const next = currentRound + 1;
+  $('transitionText').textContent = next < ROUNDS.length ? `下一轮：${ROUNDS[next].label}` : '你的娃娃，活过来了';
+  overlay.classList.remove('hidden');
+  clearTimeout(transitionTimer);
+  transitionTimer = setTimeout(() => {
+    overlay.classList.add('hidden');
+    if (next >= ROUNDS.length) {
+      finishGame();
+      return;
+    }
+    currentRound = next;
+    gameMode = 'catch';
+    spawnClock = 0;
+    resetActionTracking();
+    createPart(ROUNDS[currentRound].type);
+    updateRoundUI();
+  }, 1350);
+}
+
+function finishGame() {
+  gameMode = 'expression';
+  $('roundLabel').textContent = 'ACTIVATE / 表情模式';
+  $('roundTitle').innerHTML = '现在，<span>它会模仿你。</span>';
+  $('progressText').textContent = '✓';
+  $('roundAction').textContent = 'EXPRESSION MODE';
+  $('gameHint').textContent = '试试眨眼、张嘴、微笑或抬眉。';
+  $('debugRound').textContent = 'FINISH';
+  $('debugAction').textContent = 'EXPRESSION';
+  actionButton.innerHTML = '◉ 测试表情 <small>(空格)</small>';
+  for (const node of roundEls) {
+    node.classList.add('done');
+    node.classList.remove('active');
+  }
+  if (cameraActive && handModel) setHandStatus(null, 'STANDBY');
+  $('detectFeedback').textContent = '拼贴完成！试试用表情驱动五官。';
+  toast('完成啦。让布娃娃模仿你的表情。');
+}
+
+function updateRoundUI() {
+  const round = ROUNDS[currentRound];
+  const action = ACTIONS[round.action];
+  const roundNumber = String(currentRound + 1).padStart(2, '0');
+  $('roundLabel').textContent = `ROUND ${roundNumber} / ${round.label}`;
+  $('roundTitle').innerHTML = `接住 <span>${round.title}</span>`;
+  $('progressText').textContent = `${catchCount[currentRound]} / ${round.goal}`;
+  $('roundAction').textContent = `${round.action} TO CATCH`;
+  $('gameHint').textContent = `${action.label}接住${round.label}`;
+  $('readyHint').textContent = `✳ NOW · ${round.action}!`;
+  stage.setAttribute('aria-label', `五官经过脸部时，请${action.label}捕捉`);
+  actionButton.innerHTML = `◉ 模拟${action.label} <small>(${action.key})</small>`;
+  $('debugRound').textContent = `${roundNumber} / ${String(ROUNDS.length).padStart(2, '0')}`;
+  $('debugAction').textContent = round.action;
+  roundEls.forEach((el, index) => {
+    el.classList.toggle('active', index === currentRound);
+    el.classList.toggle('done', index < currentRound);
+  });
+  catchCount.forEach((count, index) => {
+    $(`roundCount${index}`).textContent = `${count} / ${ROUNDS[index].goal}`;
+  });
+}
+
+function resetGame() {
+  clearTimeout(transitionTimer);
+  clearFalling();
+  for (const item of attached) item.el.remove();
+  attached = [];
+  currentRound = 0;
+  catchCount = ROUNDS.map(() => 0);
+  gameMode = assetsReady ? 'catch' : 'loading';
+  spawnClock = 0;
+  manualExpressionEnd = 0;
+  resetActionTracking();
+  overlay.classList.add('hidden');
+  $('lastAction').textContent = '—';
+  $('detectFeedback').textContent = cameraActive ? '等待你眨眼 ...' : '等待动作 ...';
+  updateRoundUI();
+  if (assetsReady) {
+    createPart(ROUNDS[currentRound].type);
+    toast('重新开始：接住两只眼睛。');
+  } else {
+    toast('毛毡 PNG 素材仍在加载，请稍候。');
+  }
+}
+
+// Both models consume the same video stream. Request camera permission first.
+async function toggleCamera() {
+  if (cameraActive) {
+    stopCamera();
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $('cameraFlag').textContent = 'FAILED';
+    setCameraStatus('请通过 localhost 或 HTTPS 打开网页以使用摄像头。', 'error');
+    return;
+  }
+
+  cameraButton.disabled = true;
+  $('cameraFlag').textContent = 'REQUESTING';
+  setCameraStatus('正在申请摄像头权限 ...');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: 'user',
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 24, max: 30 },
+      },
+    });
+    video.srcObject = stream;
+    await video.play();
+    cameraActive = true;
+    resetActionTracking();
+    $('cameraMessage').classList.add('hidden');
+    $('cameraLight').className = 'lamp on';
+    $('liveLight').className = 'live-circle on';
+    $('cameraFlag').textContent = 'ON';
+    $('cameraBrief').textContent = '相机已开启';
+    cameraButton.textContent = '◻ 关闭摄像头';
+    setCameraStatus('摄像头已开启，加载识别模型 ...');
+    setHandStatus(null, '正在加载手部模型');
+    await loadFaceModel();
+    await loadHandModel();
+  } catch (error) {
+    console.error('[Camera]', error);
+    stopCamera();
+    const explanation = error.name === 'NotAllowedError' ? '摄像头权限被拒绝，请检查浏览器权限。' :
+      error.name === 'NotFoundError' ? '未找到摄像头，请检查设备连接。' : `摄像头启动失败：${error.message}`;
+    $('cameraFlag').textContent = 'FAILED';
+    setCameraStatus(explanation, 'error');
+    toast(explanation);
+  } finally {
+    cameraButton.disabled = false;
+  }
+}
+
+function stopCamera() {
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+  video.srcObject = null;
+  cameraActive = false;
+  lastVideoTime = -1;
+  lastHandVideoTime = -1;
+  lastHandDetectAt = -Infinity;
+  faceMetrics = {};
+  resetActionTracking();
+  $('cameraMessage').classList.remove('hidden');
+  $('cameraLight').className = 'lamp';
+  $('liveLight').className = 'live-circle';
+  $('cameraFlag').textContent = 'OFF';
+  $('cameraBrief').textContent = '相机未启动';
+  cameraButton.textContent = '◉ 启动摄像头';
+  setCameraStatus('摄像头已关闭');
+  setHandStatus(null, '等待摄像头');
+  showBlinkMeter(0);
+}
+
+async function chooseModelPath(filename, fallbackUrl) {
+  const localUrl = new URL(`./models/${filename}`, location.href);
+  try {
+    const response = await fetch(localUrl, { method: 'HEAD', cache: 'no-store' });
+    const length = Number(response.headers.get('content-length') || 0);
+    if (response.ok && (length > 100000 || response.headers.get('content-type')?.includes('octet-stream'))) {
+      return localUrl.href;
+    }
+  } catch (_) {
+    // The hosted model also supports servers without local model files or HEAD.
+  }
+  return fallbackUrl;
+}
+
+async function loadVisionModel(taskName, filename, fallbackUrl, options) {
+  visionRuntime ??= import(MEDIAPIPE_JS)
+    .then(async (tasks) => ({ tasks, files: await tasks.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM) }))
+    .catch((error) => {
+      visionRuntime = null;
       throw error;
-    }finally{modelLoading=null;}
-  })();
-  await modelLoading;
+    });
+
+  const [{ tasks, files }, modelAssetPath] = await Promise.all([
+    visionRuntime,
+    chooseModelPath(filename, fallbackUrl),
+  ]);
+  return tasks[taskName].createFromOptions(files, {
+    baseOptions: { modelAssetPath, delegate: 'CPU' },
+    runningMode: 'VIDEO',
+    ...options,
+  });
 }
+
+async function loadFaceModel() {
+  try {
+    if (!model) {
+      setModelStatus('LOADING');
+      model = await loadVisionModel('FaceLandmarker', 'face_landmarker.task', MODEL_URL, {
+        numFaces: 1,
+        outputFaceBlendshapes: true,
+        minFaceDetectionConfidence: 0.5,
+        minFacePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+    }
+    setModelStatus('READY');
+    setCameraStatus('面部模型就绪，请正对摄像头。', 'on');
+  } catch (error) {
+    console.error('[Face Landmarker]', error);
+    setModelStatus('FAILED');
+    setCameraStatus('人脸模型加载失败，眨眼可用空格模拟。', 'error');
+  }
+}
+
+async function loadHandModel() {
+  try {
+    if (!handModel) {
+      $('gestureModelFlag').textContent = 'LOADING';
+      handModel = await loadVisionModel('GestureRecognizer', 'gesture_recognizer.task', GESTURE_MODEL_URL, {
+        numHands: 2,
+        minHandDetectionConfidence: 0.5,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+    }
+    $('gestureModelFlag').textContent = 'READY';
+    setHandStatus(gameMode === 'expression' ? null : 0, gameMode === 'expression' ? 'STANDBY' : 'TRACKING LOST');
+  } catch (error) {
+    console.error('[Gesture Recognizer]', error);
+    $('gestureModelFlag').textContent = 'FAILED';
+    setHandStatus(null, '手部模型加载失败，可用 C 或 G 模拟。', 'error');
+  }
+}
+
+function setHandStatus(count, message, state = '') {
+  const countLabel = count === null ? '— / 2' : `${count} / 2`;
+  const countNode = $('handCount');
+  const status = $('handStatus');
+  if (countNode.textContent !== countLabel) countNode.textContent = countLabel;
+  if (status.textContent !== message) status.textContent = message;
+  if (status.dataset.state !== state) status.dataset.state = state;
+}
+
+function analyzeHands(now) {
+  if (!cameraActive || !handModel || gameMode !== 'catch' || video.readyState < 2) return;
+  const action = ROUNDS[currentRound].action;
+  const interval = action === 'BLINK' ? 160 : 50;
+  if (now - lastHandDetectAt < interval || video.currentTime === lastHandVideoTime) return;
+
+  lastHandDetectAt = now;
+  lastHandVideoTime = video.currentTime;
+  try {
+    const results = handModel.recognizeForVideo(video, now);
+    const count = results.landmarks.length;
+    const isClap = action === 'CLAP' &&
+      handGestures.detectClap(results.landmarks, video.videoWidth / video.videoHeight, now);
+    const isGrab = action === 'GRAB' && handGestures.detectGrab(results, now);
+
+    if (isClap || isGrab) {
+      handMessageUntil = now + 650;
+      setHandStatus(count, `${action}!`, 'event');
+      attemptCapture(action);
+      return;
+    }
+    if (count && now < handMessageUntil) {
+      setHandStatus(count, `${action}!`, 'event');
+      return;
+    }
+
+    const gestures = (results.gestures ?? []).map((items) => items[0]);
+    if (!count) {
+      setHandStatus(count, 'TRACKING LOST');
+    } else if (action === 'CLAP' && handGestures.clapArmed) {
+      setHandStatus(count, 'CLAP READY', 'ready');
+    } else if (gestures.some((gesture) => gesture?.categoryName === 'Open_Palm' && gesture.score >= GRAB_SETTINGS.openConfidence)) {
+      setHandStatus(count, 'PALM OPEN', 'ready');
+    } else if (gestures.some((gesture) => gesture?.categoryName === 'Closed_Fist' && gesture.score >= GRAB_SETTINGS.fistConfidence)) {
+      setHandStatus(count, 'FIST CLOSED');
+    } else {
+      setHandStatus(count, 'HANDS DETECTED');
+    }
+  } catch (error) {
+    console.error('[Gesture Recognizer] recognizeForVideo:', error);
+    const failedModel = handModel;
+    handModel = null;
+    handGestures.reset();
+    $('gestureModelFlag').textContent = 'FAILED';
+    setHandStatus(null, '手部识别中断，可用 C 或 G 模拟。', 'error');
+    failedModel.close();
+  }
+}
+
 function scoresFromResults(results){
   const items=results.faceBlendshapes?.[0]?.categories||[];
   return Object.fromEntries(items.map(x=>[x.categoryName,x.score]));
@@ -395,9 +596,15 @@ function analyzeFrame(now){
     const results=model.detectForVideo(video,now);
     const found=!!results.faceLandmarks?.length;
     if(!found){
-      if(now-lastFaceSeenAt>400){$('eyeText').textContent='FACE NOT FOUND';setCameraStatus('请让脸完整出现在相机画面中');}
-      faceMetrics={};filteredBlink=lerp(filteredBlink,0,.25);blinkClosed=false;
-      showBlinkMeter(filteredBlink);return;
+      faceMetrics = {};
+      filteredBlink = lerp(filteredBlink, 0, .25);
+      blinkClosed = true;
+      showBlinkMeter(filteredBlink);
+      if (now - lastFaceSeenAt > 400) {
+        $('eyeText').textContent = 'FACE NOT FOUND';
+        setCameraStatus('请让脸完整出现在相机画面中');
+      }
+      return;
     }
     lastFaceSeenAt=now;
     if($('trackerStatus').textContent!=='FACE TRACKING')setCameraStatus('FACE TRACKING','on');
@@ -410,14 +617,18 @@ function analyzeFrame(now){
     // Closed threshold .58, open threshold .26. Guard short repeat.
     if(!blinkClosed && filteredBlink>.58 && Math.min(l,r)>.38 && now-lastBlinkAt>330){
       blinkClosed=true;lastBlinkAt=now;
-      if(gameMode==='catch')captureOnBlink();
+      attemptCapture('BLINK');
     }
-    if(blinkClosed && filteredBlink<.26)blinkClosed=false;
+    if (blinkClosed && filteredBlink < .26 && Math.max(l, r) < .35) blinkClosed = false;
   }catch(error){
     console.error('[MediaPipe] detectForVideo error:',error);
     setCameraStatus('视频识别错误，请刷新/查看 Console','error');
     // Disable detection rather than spamming errors every frame.
-    model=null;setModelStatus('FAILED');
+    const failedModel = model;
+    model = null;
+    faceMetrics = {};
+    setModelStatus('FAILED');
+    failedModel.close();
   }
 }
 function showBlinkMeter(value,left=0,right=0){
@@ -459,17 +670,26 @@ function applyExpressions(now){
     }
   }
 }
-function manualBlink(){
-  if(gameMode==='transitioning')return;
-  if(gameMode==='loading'){toast('毛毡 PNG 素材仍在加载，请稍候。');return;}
-  if(gameMode==='expression'){
-    manualExpressionEnd=performance.now()+650;
-    toast('测试表情：眨眼、张嘴、微笑。');
-  }else{
-    showBlinkMeter(1,1,1);
-    captureOnBlink();
-    setTimeout(()=>{if(!cameraActive)showBlinkMeter(0);},330);
+function simulateAction(action) {
+  if (gameMode === 'transitioning') return;
+  if (gameMode === 'loading') {
+    toast('毛毡 PNG 素材仍在加载，请稍候。');
+    return;
   }
+  if (gameMode === 'expression') {
+    if (action === 'BLINK') {
+      manualExpressionEnd = performance.now() + 650;
+      toast('测试表情：眨眼、张嘴、微笑、抬眉。');
+    }
+    return;
+  }
+  if (action === 'BLINK' && !cameraActive) {
+    showBlinkMeter(1, 1, 1);
+    setTimeout(() => {
+      if (!cameraActive) showBlinkMeter(0);
+    }, 330);
+  }
+  attemptCapture(action, true);
 }
 function onResize() {
   if (!attached.length) return;
@@ -484,6 +704,7 @@ function renderFrame(now){
   const dt=clamp((now-(previousAnimationTime||now))/1000,0,.05);
   previousAnimationTime=now;
   analyzeFrame(now);
+  analyzeHands(now);
   if(gameMode==='catch'){
     spawnClock+=dt;
     if(spawnClock>.9 && falling.length<5){spawnClock=0;createPart(ROUNDS[currentRound].type);}
@@ -510,11 +731,17 @@ function renderFrame(now){
 
 cameraButton.addEventListener('click',toggleCamera);
 $('resetBtn').addEventListener('click',resetGame);
-blinkButton.addEventListener('click',manualBlink);
-window.addEventListener('keydown',e=>{
-  if(e.code==='Space' && !e.repeat && !['INPUT','TEXTAREA','BUTTON'].includes(document.activeElement?.tagName)){
-    e.preventDefault();manualBlink();
-  }
+actionButton.addEventListener('click', () => {
+  simulateAction(gameMode === 'expression' ? 'BLINK' : ROUNDS[currentRound].action);
+});
+window.addEventListener('keydown', (event) => {
+  const action = KEY_ACTIONS[event.code];
+  if (!action || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  const target = event.target;
+  if (target.isContentEditable || target.closest?.('input, textarea, select')) return;
+  if (event.code === 'Space' && target.closest?.('button:not(#blinkBtn)')) return;
+  event.preventDefault();
+  if (!event.repeat) simulateAction(action);
 });
 const dollResizeObserver = new ResizeObserver(onResize);
 dollResizeObserver.observe(partsLayer);
@@ -538,7 +765,7 @@ async function initializeGame(){
     assetsReady = true;
     gameMode='catch';
     createPart('eye');
-    $('detectFeedback').textContent='毛毡 PNG 素材已就绪，等待眨眼 ...';
+    $('detectFeedback').textContent='毛毡 PNG 素材已就绪，等待动作 ...';
     console.info('[Blink & Stitch] PNG assets ready.',Object.fromEntries(FEATURE_TYPES.map(type=>[type,featureAssets[type].length])));
   }catch(error){
     console.error('[Blink & Stitch] Asset load error:',error);
@@ -548,4 +775,4 @@ async function initializeGame(){
 }
 
 initializeGame();
-console.info('[Blink & Stitch] Initializing. Press Space to test without a camera.');
+console.info('[Blink & Stitch] Initializing. Use Space, C, or G to test without a camera.');

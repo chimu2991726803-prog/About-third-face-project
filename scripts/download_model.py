@@ -1,24 +1,70 @@
 #!/usr/bin/env python3
-"""Download the OFFICIAL MediaPipe Face Landmarker .task model."""
-from pathlib import Path
-from urllib.request import urlopen
+"""Download official MediaPipe task models into models/."""
 
-URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
-destination = Path(__file__).resolve().parent.parent / "models" / "face_landmarker.task"
-destination.parent.mkdir(parents=True, exist_ok=True)
-print("正在下载官方 Face Landmarker 模型...\n", URL)
-try:
-    with urlopen(URL, timeout=90) as response, destination.open("wb") as handle:
-        while True:
-            data = response.read(1024 * 512)
-            if not data:
-                break
-            handle.write(data)
-    if destination.stat().st_size < 100000:
-        raise ValueError("文件过小，似乎未下载成功")
-    print("下载成功：", destination, destination.stat().st_size, "bytes")
-except Exception as e:
-    destination.unlink(missing_ok=True)
-    print("下载失败：", e)
-    print("请检查是否能访问 Google Storage。网页仍可用空格键进行手动测试。")
-    raise SystemExit(1)
+import argparse
+import shutil
+import subprocess
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from urllib.error import URLError
+from urllib.request import urlopen
+from zipfile import is_zipfile
+
+MODEL_NAMES = {
+    "face": "face_landmarker",
+    "gesture": "gesture_recognizer",
+}
+MODEL_DIRECTORY = Path(__file__).resolve().parent.parent / "models"
+
+
+def fetch_model(url: str, temporary: Path) -> None:
+    try:
+        with urlopen(url, timeout=90) as response, temporary.open("wb") as handle:
+            shutil.copyfileobj(response, handle, length=512 * 1024)
+    except URLError:
+        curl = shutil.which("curl")
+        if not curl:
+            raise
+        subprocess.run(
+            [curl, "--fail", "--silent", "--show-error", "--location", "--max-time", "90",
+             "--output", str(temporary), url],
+            check=True,
+        )
+
+
+def download_model(name: str) -> None:
+    task_name = MODEL_NAMES[name]
+    url = (
+        f"https://storage.googleapis.com/mediapipe-models/"
+        f"{task_name}/{task_name}/float16/1/{task_name}.task"
+    )
+    MODEL_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    destination = MODEL_DIRECTORY / f"{task_name}.task"
+    temporary = None
+    print(f"正在下载 {task_name} 官方模型 ...", flush=True)
+    try:
+        with NamedTemporaryFile(dir=MODEL_DIRECTORY, suffix=".part", delete=False) as handle:
+            temporary = Path(handle.name)
+        fetch_model(url, temporary)
+        size = temporary.stat().st_size
+        if size < 100_000 or not is_zipfile(temporary):
+            raise ValueError("下载内容不是有效的 MediaPipe .task 模型")
+        temporary.replace(destination)
+        print(f"下载成功：{destination}（{size} bytes）")
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model", choices=MODEL_NAMES, default="face", nargs="?")
+    args = parser.parse_args()
+    try:
+        download_model(args.model)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"下载失败：{error}\n请检查网络，或先用空格、C、G 模拟动作。\n")
+
+
+if __name__ == "__main__":
+    main()

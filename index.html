@@ -15,7 +15,7 @@
         <div>
           <div class="eyebrow">AN INTERACTIVE FACE-MAKING EXPERIMENT</div>
           <h1>BLINK <i>&</i> STITCH<span class="brand-period">.</span></h1>
-          <p>眨一下眼睛，为布娃娃缝上一块奇怪的五官。</p>
+          <p>眨眼、拍手、握拳，为布娃娃缝上一张奇怪的脸。</p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -29,8 +29,8 @@
       <aside class="left-rail">
         <section class="card stitched rules-card">
           <p class="mini-heading">THE RULES / 游戏规则</p>
-          <h2>每一次眨眼，<br /><em>决定一小块命运。</em></h2>
-          <p class="muted">五官会从空中不断掉落。等它经过娃娃的脸时，眨眼，把它留在原地。</p>
+          <h2>每一次动作，<br /><em>决定一小块命运。</em></h2>
+          <p class="muted">等五官经过布娃娃的脸，做出本轮指定动作，把它留在原地。</p>
           <div class="rules-illustration"><span class="rule-eye">◉</span><span class="rule-arrow">↓</span><span class="rule-stitched">✳</span></div>
           <p class="tip">不需要放在正确位置。<br /><strong>眼睛可以长在下巴，嘴巴可以长在额头。</strong></p>
         </section>
@@ -97,7 +97,7 @@
         </div>
 
         <div class="stage-controls">
-          <p id="gameHint">当眼睛经过布娃娃的脸时，眨一下眼。</p>
+          <p><strong class="stage-action" id="roundAction">BLINK TO CATCH</strong><span id="gameHint">眨眼接住眼睛</span></p>
           <button class="btn btn-outline" id="blinkBtn" type="button">◉ 模拟眨眼 <small>(空格)</small></button>
         </div>
       </section>
@@ -111,7 +111,16 @@
             <div class="camera-corner c1"></div><div class="camera-corner c2"></div>
           </div>
           <div class="tracker-status"><span id="statusDot" class="status-dot"></span><span id="trackerStatus">等待用户开启摄像头</span></div>
-          <div class="info-strip"><span>MediaPipe Face Landmarker</span><strong id="modelFlag">OFF</strong></div>
+          <dl class="camera-diagnostics">
+            <div><dt>Camera</dt><dd id="cameraFlag">OFF</dd></div>
+            <div><dt>Face Landmarker</dt><dd id="modelFlag">OFF</dd></div>
+            <div><dt>Gesture Recognizer</dt><dd id="gestureModelFlag">OFF</dd></div>
+            <div><dt>当前轮次</dt><dd id="debugRound">01 / 04</dd></div>
+            <div><dt>指定动作</dt><dd id="debugAction">BLINK</dd></div>
+            <div><dt>手部</dt><dd id="handCount">— / 2</dd></div>
+            <div><dt>上次动作</dt><dd id="lastAction">—</dd></div>
+          </dl>
+          <p class="hand-feedback" id="handStatus" role="status">等待摄像头</p>
         </section>
 
         <section class="card stitched expression-card">
@@ -119,7 +128,7 @@
           <div class="expression-icons"><span class="lid-open" id="eyeDisplayLeft">◉</span><span class="eyeblink-word" id="eyeText">EYES OPEN</span><span class="lid-open" id="eyeDisplayRight">◉</span></div>
           <div class="bar-label"><span>闭眼程度</span><strong id="blinkValue">0%</strong></div>
           <div class="level-bar"><div id="blinkFill"></div><i class="level-threshold"></i></div>
-          <p class="subtle">眨眼触发需要先闭眼、再睁眼；每次只捕捉一枚五官。</p>
+          <p class="subtle">先闭眼，再睁眼，才能再次触发眨眼。</p>
           <div class="detect-feedback" id="detectFeedback">等待检测 ...</div>
         </section>
 
@@ -127,7 +136,7 @@
           <p class="mini-heading">HOW TO PLAY</p>
           <div class="help-step"><span>①</span><p>点击右上角「启动摄像头」，允许 Chrome 访问相机。</p></div>
           <div class="help-step"><span>②</span><p>看着娃娃脸，等喜欢的五官飘落到脸部区域。</p></div>
-          <div class="help-step"><span>③</span><p>眨眼固定五官。没有相机时，可点击「模拟眨眼」测试。</p></div>
+          <div class="help-step"><span>③</span><p>按本轮提示眨眼、拍手，或先张开手掌再握拳。也可以按空格、C、G 模拟相应动作。</p></div>
           <div class="help-step"><span>④</span><p>所有轮次结束后，用真实表情驱动拼好的五官。</p></div>
         </section>
       </aside>
@@ -137,6 +146,7 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="./hand-gestures.js" defer></script>
   <script src="./script.js" defer></script>
 </body>
 </html>
