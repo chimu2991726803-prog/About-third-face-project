@@ -71,11 +71,12 @@ let lastVideoTime = -1;
 let lastHandVideoTime = -1;
 let lastHandDetectAt = -Infinity;
 let handMessageUntil = 0;
-let lastDetectAt = 0;
-let lastFaceSeenAt = 0;
+let faceFrameRequest = null;
+let lastFaceSeenAt = -Infinity;
 let cameraActive = false;
 let lastBlinkAt = -Infinity;
 let blinkClosed = false;
+let blinkEventTimer;
 let filteredBlink = 0;
 let faceMetrics = {};
 let toastTimer;
@@ -126,6 +127,18 @@ function setModelStatus(id, state, source = '', path = '', detail = '') {
 function markModelInferenceFailed(id, error) {
   const { source, modelPath } = $(id).dataset;
   setModelStatus(id, 'FAILED', source, modelPath, error.message);
+}
+
+function modelErrorSummary(error) {
+  return String(error?.message ?? error).split('\n')[0].slice(0, 150);
+}
+
+function closeFailedModel(task, failedModel) {
+  try {
+    failedModel.close();
+  } catch (error) {
+    console.warn(`[${task}] 无法释放已失败的模型`, error);
+  }
 }
 
 async function preloadImage(src) {
@@ -273,18 +286,24 @@ function attemptCapture(triggerType, simulated = false) {
   if (!action) return;
   $('lastAction').textContent = simulated ? `${triggerType}（模拟）` : triggerType;
   if (triggerType !== round.action) {
-    if (simulated) $('detectFeedback').textContent = `本轮请用${ACTIONS[round.action].label}捕捉。`;
+    if (simulated || triggerType === 'BLINK') {
+      const reason = `本轮请用${ACTIONS[round.action].label}捕捉`;
+      $('captureResult').textContent = reason;
+      if (simulated) $('detectFeedback').textContent = `${reason}。`;
+    }
     return;
   }
 
   const piece = findCatchCandidate();
   if (!piece) {
+    $('captureResult').textContent = '脸部区域内无五官';
     $('detectFeedback').textContent = `已识别${action.label}，等五官经过脸部时再试。`;
     return;
   }
 
   freezePart(piece);
   catchCount[currentRound]++;
+  $('captureResult').textContent = 'SUCCESS';
   $('detectFeedback').textContent = `✦ 接住了${piece.el.getAttribute('aria-label')}！`;
   updateRoundUI();
   if (catchCount[currentRound] >= round.goal) advanceRound();
@@ -299,8 +318,9 @@ function resetActionTracking() {
   handGestures.reset();
   handMessageUntil = 0;
   filteredBlink = 0;
-  blinkClosed = true; // Observe open eyes before arming the next blink.
   lastBlinkAt = -Infinity;
+  clearTimeout(blinkEventTimer);
+  $('blinkEvent').textContent = 'IDLE';
 }
 
 function advanceRound() {
@@ -359,6 +379,9 @@ function updateRoundUI() {
   actionButton.innerHTML = `◉ 模拟${action.label} <small>(${action.key})</small>`;
   $('debugRound').textContent = `${roundNumber} / ${String(ROUNDS.length).padStart(2, '0')}`;
   $('debugAction').textContent = round.action;
+  if (round.action === 'BLINK' && cameraActive && handModel) {
+    setHandStatus(null, 'STANDBY');
+  }
   roundEls.forEach((el, index) => {
     el.classList.toggle('active', index === currentRound);
     el.classList.toggle('done', index < currentRound);
@@ -381,6 +404,7 @@ function resetGame() {
   resetActionTracking();
   overlay.classList.add('hidden');
   $('lastAction').textContent = '—';
+  $('captureResult').textContent = '—';
   $('detectFeedback').textContent = cameraActive ? '等待你眨眼 ...' : '等待动作 ...';
   updateRoundUI();
   if (assetsReady) {
@@ -429,6 +453,9 @@ async function toggleCamera() {
     setCameraStatus('摄像头已开启，加载识别模型 ...');
     setHandStatus(null, '正在加载手部模型');
     await loadFaceModel();
+    if (model && typeof video.requestVideoFrameCallback === 'function') {
+      faceFrameRequest = video.requestVideoFrameCallback(trackFaceVideo);
+    }
     await loadHandModel();
   } catch (error) {
     console.error('[Camera]', error);
@@ -448,10 +475,16 @@ function stopCamera() {
   stream = null;
   video.srcObject = null;
   cameraActive = false;
+  if (faceFrameRequest !== null) {
+    video.cancelVideoFrameCallback(faceFrameRequest);
+    faceFrameRequest = null;
+  }
   lastVideoTime = -1;
+  lastFaceSeenAt = -Infinity;
   lastHandVideoTime = -1;
   lastHandDetectAt = -Infinity;
   faceMetrics = {};
+  blinkClosed = false;
   resetActionTracking();
   $('cameraMessage').classList.remove('hidden');
   $('cameraLight').className = 'lamp';
@@ -461,11 +494,23 @@ function stopCamera() {
   cameraButton.textContent = '◉ 启动摄像头';
   setCameraStatus('摄像头已关闭');
   setHandStatus(null, '等待摄像头');
+  showFaceDiagnostics(false);
   showBlinkMeter(0);
 }
 
+async function importVisionTasks() {
+  try {
+    return await import(MEDIAPIPE_JS);
+  } catch (error) {
+    console.warn('[MediaPipe] 首次读取 JS 模块失败，重试一次。', error);
+    const retryUrl = new URL(MEDIAPIPE_JS);
+    retryUrl.searchParams.set('retry', '1');
+    return import(retryUrl.href);
+  }
+}
+
 function loadVisionRuntime() {
-  visionRuntime ??= import(MEDIAPIPE_JS)
+  visionRuntime ??= importVisionTasks()
     .then(async (tasks) => ({ tasks, files: await tasks.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM) }))
     .catch((error) => {
       visionRuntime = null;
@@ -526,7 +571,8 @@ async function loadFaceModel() {
     setCameraStatus('面部模型就绪，请正对摄像头。', 'on');
   } catch (error) {
     console.error('[Face Landmarker]', error);
-    setCameraStatus('人脸模型加载失败，眨眼可用空格模拟。', 'error');
+    showFaceDiagnostics(false);
+    setCameraStatus(`人脸模型加载失败：${modelErrorSummary(error)}`, 'error');
   }
 }
 
@@ -540,10 +586,14 @@ async function loadHandModel() {
         minTrackingConfidence: 0.5,
       });
     }
-    setHandStatus(gameMode === 'expression' ? null : 0, gameMode === 'expression' ? 'STANDBY' : 'TRACKING LOST');
+    if (gameMode === 'expression' || ROUNDS[currentRound].action === 'BLINK') {
+      setHandStatus(null, 'STANDBY');
+    } else {
+      setHandStatus(0, 'TRACKING LOST');
+    }
   } catch (error) {
     console.error('[Gesture Recognizer]', error);
-    setHandStatus(null, '手部模型加载失败，可用 C 或 G 模拟。', 'error');
+    setHandStatus(null, `手部模型加载失败：${modelErrorSummary(error)}`, 'error');
   }
 }
 
@@ -559,8 +609,7 @@ function setHandStatus(count, message, state = '') {
 function analyzeHands(now) {
   if (!cameraActive || !handModel || gameMode !== 'catch' || video.readyState < 2) return;
   const action = ROUNDS[currentRound].action;
-  const interval = action === 'BLINK' ? 160 : 50;
-  if (now - lastHandDetectAt < interval || video.currentTime === lastHandVideoTime) return;
+  if (action === 'BLINK' || now - lastHandDetectAt < 50 || video.currentTime === lastHandVideoTime) return;
 
   lastHandDetectAt = now;
   lastHandVideoTime = video.currentTime;
@@ -600,8 +649,8 @@ function analyzeHands(now) {
     handModel = null;
     handGestures.reset();
     markModelInferenceFailed('gestureModelFlag', error);
-    setHandStatus(null, '手部识别中断，可用 C 或 G 模拟。', 'error');
-    failedModel.close();
+    setHandStatus(null, `手部识别中断：${modelErrorSummary(error)}`, 'error');
+    closeFailedModel('Gesture Recognizer', failedModel);
   }
 }
 
@@ -609,49 +658,87 @@ function scoresFromResults(results){
   const items=results.faceBlendshapes?.[0]?.categories||[];
   return Object.fromEntries(items.map(x=>[x.categoryName,x.score]));
 }
-function analyzeFrame(now){
-  if(!cameraActive || !model || video.readyState<2 || now-lastDetectAt<80)return;
-  lastDetectAt=now;
-  if(video.currentTime===lastVideoTime)return;
-  lastVideoTime=video.currentTime;
-  try{
-    const results=model.detectForVideo(video,now);
-    const found=!!results.faceLandmarks?.length;
-    if(!found){
-      faceMetrics = {};
-      filteredBlink = lerp(filteredBlink, 0, .25);
-      blinkClosed = true;
-      showBlinkMeter(filteredBlink);
-      if (now - lastFaceSeenAt > 400) {
-        $('eyeText').textContent = 'FACE NOT FOUND';
-        setCameraStatus('请让脸完整出现在相机画面中');
-      }
-      return;
+function showFaceDiagnostics(found, left, right) {
+  $('faceDetected').textContent = found ? 'YES' : 'NO';
+  $('leftBlinkScore').textContent = Number.isFinite(left) ? left.toFixed(3) : '—';
+  $('rightBlinkScore').textContent = Number.isFinite(right) ? right.toFixed(3) : '—';
+}
+
+function trackFaceVideo(now, { mediaTime }) {
+  faceFrameRequest = null;
+  if (!cameraActive || !model) return;
+
+  try {
+    analyzeFrame(now, mediaTime);
+  } finally {
+    if (cameraActive && model) {
+      faceFrameRequest = video.requestVideoFrameCallback(trackFaceVideo);
     }
-    lastFaceSeenAt=now;
-    if($('trackerStatus').textContent!=='FACE TRACKING')setCameraStatus('FACE TRACKING','on');
-    faceMetrics=scoresFromResults(results);
-    const l=faceMetrics.eyeBlinkLeft??0,r=faceMetrics.eyeBlinkRight??0;
-    const blink=(l+r)/2;
-    filteredBlink=lerp(filteredBlink,blink,.57);
-    showBlinkMeter(filteredBlink,l,r);
-    // Edge trigger + hysteresis: one blink means only one piece.
-    // Closed threshold .58, open threshold .26. Guard short repeat.
-    if(!blinkClosed && filteredBlink>.58 && Math.min(l,r)>.38 && now-lastBlinkAt>330){
-      blinkClosed=true;lastBlinkAt=now;
-      attemptCapture('BLINK');
-    }
-    if (blinkClosed && filteredBlink < .26 && Math.max(l, r) < .35) blinkClosed = false;
-  }catch(error){
-    console.error('[MediaPipe] detectForVideo error:',error);
-    setCameraStatus('视频识别错误，请刷新/查看 Console','error');
-    // Disable detection rather than spamming errors every frame.
+  }
+}
+
+function analyzeFrame(now, videoTime = video.currentTime) {
+  if (!cameraActive || !model || video.readyState < 2 || videoTime === lastVideoTime) return;
+  lastVideoTime = videoTime;
+
+  let results;
+  try {
+    results = model.detectForVideo(video, now);
+  } catch (error) {
+    console.error('[Face Landmarker] detectForVideo:', error);
     const failedModel = model;
     model = null;
     faceMetrics = {};
+    showFaceDiagnostics(false);
+    showBlinkMeter(0);
     markModelInferenceFailed('modelFlag', error);
-    failedModel.close();
+    setCameraStatus(`人脸识别中断：${modelErrorSummary(error)}`, 'error');
+    closeFailedModel('Face Landmarker', failedModel);
+    return;
   }
+
+  if (!results.faceLandmarks?.length) {
+    // A tracking gap preserves the previous blink edge until eyes reopen.
+    faceMetrics = {};
+    filteredBlink = lerp(filteredBlink, 0, .25);
+    showFaceDiagnostics(false);
+    showBlinkMeter(filteredBlink);
+    if (now - lastFaceSeenAt > 400) {
+      $('eyeText').textContent = 'FACE NOT FOUND';
+      setCameraStatus('请让脸完整出现在相机画面中');
+    }
+    return;
+  }
+
+  lastFaceSeenAt = now;
+  if ($('trackerStatus').textContent !== 'FACE TRACKING') {
+    setCameraStatus('FACE TRACKING', 'on');
+  }
+  faceMetrics = scoresFromResults(results);
+  const left = faceMetrics.eyeBlinkLeft;
+  const right = faceMetrics.eyeBlinkRight;
+  showFaceDiagnostics(true, left, right);
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return;
+
+  const blink = (left + right) / 2;
+  filteredBlink = lerp(filteredBlink, blink, .57);
+  showBlinkMeter(filteredBlink, left, right);
+
+  // The meter is smoothed, but a brief closure may occupy only one video frame.
+  // Use raw scores with a lower reopening threshold to emit one event per blink.
+  if (blink < .38) {
+    blinkClosed = false;
+    return;
+  }
+  if (blinkClosed || blink < .58 || Math.min(left, right) < .38) return;
+
+  blinkClosed = true;
+  if (now - lastBlinkAt < 330) return;
+  lastBlinkAt = now;
+  $('blinkEvent').textContent = 'TRIGGERED';
+  clearTimeout(blinkEventTimer);
+  blinkEventTimer = setTimeout(() => { $('blinkEvent').textContent = 'IDLE'; }, 650);
+  if (gameMode === 'catch') attemptCapture('BLINK');
 }
 function showBlinkMeter(value,left=0,right=0){
   $('blinkFill').style.width=fmt(clamp(value,0,1));$('blinkValue').textContent=fmt(clamp(value,0,1));
@@ -725,7 +812,9 @@ function onResize() {
 function renderFrame(now){
   const dt=clamp((now-(previousAnimationTime||now))/1000,0,.05);
   previousAnimationTime=now;
-  analyzeFrame(now);
+  if (typeof video.requestVideoFrameCallback !== 'function') {
+    analyzeFrame(now);
+  }
   analyzeHands(now);
   if(gameMode==='catch'){
     spawnClock+=dt;
