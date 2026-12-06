@@ -63,7 +63,7 @@ def main() -> None:
     try:
         download_model(args.model)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"下载失败：{error}\n请检查网络，或先用空格、C、G 模拟动作。\n")
+        parser.exit(1, f"下载失败：{error}\n请检查网络，或先用空格、G 模拟动作。\n")
 
 
 if __name__ == "__main__":

@@ -4,13 +4,13 @@
 
 ## 现在具备的功能
 
-- 第一轮眨眼接住两只眼睛，第二轮拍手接住一个鼻子，第三轮先张开手掌再握拳接住一张嘴，第四轮同样用握拳接住两条眉毛。
+- 第一轮眨眼接住两只眼睛。第二轮接住一个鼻子，第三轮接住一张嘴，第四轮接住两条眉毛。这三轮都先张开一只手再握拳。
 - 每轮只有对应种类的五官从上方自由落下，拥有不同颜色与形状。
 - **五官可以固定在娃娃脸上任意位置**，包括嘴巴落在额头、眼睛落在鼻子附近；没有五官槽位限制。
 - 每次指定动作只会接住一枚中心位于脸部椭圆内、最靠近脸中心的五官。
 - 每轮完成后，保留已安装五官并自动进入下一轮。
 - 完成后进入「表情模式」，安装的眼睛响应用户左右眼眨眼，嘴巴响应张嘴/微笑，眉毛响应抬眉，鼻子有轻微动作。**位置不影响功能**。
-- 无摄像头时，空格模拟眨眼、C 模拟拍手、G 模拟握拳，舞台下的按钮也可以模拟本轮动作。表情模式下可用空格测试表情。
+- 无摄像头时，空格模拟眨眼，G 模拟握拳。舞台下的按钮也可以模拟本轮动作。表情模式下可用空格测试表情。
 - 摄像头权限先于 MediaPipe 网络加载申请，避免旧版无法弹出相机权限的问题。
 - 界面显示相机及模型状态；如果模型下载失败，网页和手动模式仍可用。
 
@@ -21,7 +21,7 @@ blink-stitch-prototype/
 ├── index.html               网页结构
 ├── style.css                手工毛毡效果、布局、动画
 ├── script.js                下落、轮次、MediaPipe、表情动画
-├── hand-gestures.js         拍手和握拳的识别与可调阈值
+├── hand-gestures.js         握拳识别与可调阈值
 ├── start-mac.command        macOS 本地服务器快捷脚本
 ├── start-windows.bat        Windows 本地服务器快捷脚本
 ├── models/
@@ -46,7 +46,7 @@ http://localhost:8000
 
 **不要直接双击 `index.html`，也尽量不要用 VS Code 内置网页预览。** 摄像头需要 localhost 或 HTTPS 的安全上下文。按 Ctrl+C 停止服务器。
 
-点击右上角「启动摄像头」，允许访问后，两个模型会处理同一个视频流。拍手根据双手的掌心位置判断；握拳使用 `Open_Palm` 和 `Closed_Fist` 分类。
+点击右上角「启动摄像头」，允许访问后，两个模型会处理同一个视频流。握拳使用 `Open_Palm` 和 `Closed_Fist` 分类。
 
 ### MediaPipe 如何工作
 
@@ -54,7 +54,7 @@ http://localhost:8000
 - `.task` 模型优先从 `models/face_landmarker.task` 和 `models/gesture_recognizer.task` 加载。本地文件无法初始化时，才会尝试 Google 官方远程模型。
 - 相机面板分别显示两个模型的来源（`LOCAL` 或 `REMOTE`）和初始化结果（`READY` 或 `FAILED`）。将指针移到状态文字上可查看实际 URL。
 - MediaPipe 用 `outputFaceBlendshapes: true` 返回 `eyeBlinkLeft / eyeBlinkRight / jawOpen / mouthSmileLeft / mouthSmileRight / browInnerUp` 等表情系数。
-- Gesture Recognizer 在 `VIDEO` 模式追踪最多两只手。拍手根据归一化的掌心距离和靠近速度判断，握拳需要同一只手先张开再合拢。
+- Gesture Recognizer 在 `VIDEO` 模式下可以用一只手触发握拳动作。每次触发前，同一只手需要先张开再合拢。
 
 初始化识别时需要能访问 unpkg。模型切换到远程来源时还需要能访问 `storage.googleapis.com`。加载失败时可在 Chrome 开发者工具 Console 查看原因。
 
@@ -74,7 +74,7 @@ python3 scripts/download_model.py face
 ```js
 const ROUNDS = [
   { type: 'eye', goal: 2, label: '眼睛', title: '两只眼睛', action: 'BLINK' },
-  { type: 'nose', goal: 1, label: '鼻子', title: '一只鼻子', action: 'CLAP' },
+  { type: 'nose', goal: 1, label: '鼻子', title: '一只鼻子', action: 'GRAB' },
   // ...
 ];
 ```
@@ -88,7 +88,7 @@ filteredBlink > .58   // 闭眼触发
 filteredBlink < .26   // 睁眼复位
 ```
 
-`hand-gestures.js` 中的 `CLAP_SETTINGS` 控制拍手距离、靠近速度和冷却时间，`GRAB_SETTINGS` 控制拳掌置信度、防抖和冷却时间。右侧相机卡显示模型状态、当前动作和最近一次识别结果。
+`hand-gestures.js` 中的 `GRAB_SETTINGS` 控制拳掌置信度、防抖和冷却时间。右侧相机卡显示模型状态、当前动作和最近一次识别结果。
 
 下落速度在 `createPart()` 的 `fallSpeed:rand(95,135)` / `gravity:rand(14,28)` 修改，生成频率在 `renderFrame()` 的 `spawnClock>.9` 修改。
 

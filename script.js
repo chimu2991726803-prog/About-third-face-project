@@ -2,7 +2,7 @@
  * BLINK & STITCH — a beginner-friendly MediaPipe prototype.
  * No framework / npm required. The camera is requested BEFORE MediaPipe loads.
  * Face Landmarker drives blinks and expressions; Gesture Recognizer tracks hands.
- * Use the on-screen button or Space, C, and G without a camera.
+ * Use the on-screen button, Space, or G without a camera.
  */
 'use strict';
 
@@ -28,14 +28,20 @@ const FACE_CAPTURE = {
 
 const ACTIONS = {
   BLINK: { label: '眨眼', key: '空格' },
-  CLAP: { label: '拍手', key: 'C' },
-  GRAB: { label: '握拳', key: 'G' },
+  GRAB: { label: '握拳', key: 'G', icon: '✊' },
 };
-const KEY_ACTIONS = { Space: 'BLINK', KeyC: 'CLAP', KeyG: 'GRAB' };
+const KEY_ACTIONS = { Space: 'BLINK', KeyG: 'GRAB' };
 
 const ROUNDS = [
   { type: 'eye', goal: 2, label: '眼睛', title: '两只眼睛', action: 'BLINK' },
-  { type: 'nose', goal: 1, label: '鼻子', title: '一只鼻子', action: 'CLAP' },
+  {
+    type: 'nose',
+    goal: 1,
+    label: '鼻子',
+    title: '一只鼻子',
+    action: 'GRAB',
+    prompt: '张开手掌，再握拳接住鼻子',
+  },
   { type: 'mouth', goal: 1, label: '嘴巴', title: '一张嘴巴', action: 'GRAB' },
   { type: 'brow', goal: 2, label: '眉毛', title: '两条眉毛', action: 'GRAB' },
 ];
@@ -373,10 +379,10 @@ function updateRoundUI() {
   $('roundTitle').innerHTML = `接住 <span>${round.title}</span>`;
   $('progressText').textContent = `${catchCount[currentRound]} / ${round.goal}`;
   $('roundAction').textContent = `${round.action} TO CATCH`;
-  $('gameHint').textContent = `${action.label}接住${round.label}`;
-  $('readyHint').textContent = `✳ NOW · ${round.action}!`;
+  $('gameHint').textContent = round.prompt ?? `${action.label}接住${round.label}`;
+  $('readyHint').textContent = `${action.icon ?? '✳'} NOW · ${round.action}!`;
   stage.setAttribute('aria-label', `五官经过脸部时，请${action.label}捕捉`);
-  actionButton.innerHTML = `◉ 模拟${action.label} <small>(${action.key})</small>`;
+  actionButton.innerHTML = `<span aria-hidden="true">${action.icon ?? '◉'}</span> 模拟${action.label} <small>(${action.key})</small>`;
   $('debugRound').textContent = `${roundNumber} / ${String(ROUNDS.length).padStart(2, '0')}`;
   $('debugAction').textContent = round.action;
   if (round.action === 'BLINK' && cameraActive && handModel) {
@@ -608,34 +614,28 @@ function setHandStatus(count, message, state = '') {
 
 function analyzeHands(now) {
   if (!cameraActive || !handModel || gameMode !== 'catch' || video.readyState < 2) return;
-  const action = ROUNDS[currentRound].action;
-  if (action === 'BLINK' || now - lastHandDetectAt < 50 || video.currentTime === lastHandVideoTime) return;
+  if (ROUNDS[currentRound].action !== 'GRAB') return;
+  if (now - lastHandDetectAt < 50 || video.currentTime === lastHandVideoTime) return;
 
   lastHandDetectAt = now;
   lastHandVideoTime = video.currentTime;
   try {
     const results = handModel.recognizeForVideo(video, now);
     const count = results.landmarks.length;
-    const isClap = action === 'CLAP' &&
-      handGestures.detectClap(results.landmarks, video.videoWidth / video.videoHeight, now);
-    const isGrab = action === 'GRAB' && handGestures.detectGrab(results, now);
-
-    if (isClap || isGrab) {
+    if (handGestures.detectGrab(results, now)) {
       handMessageUntil = now + 650;
-      setHandStatus(count, `${action}!`, 'event');
-      attemptCapture(action);
+      setHandStatus(count, 'GRAB!', 'event');
+      attemptCapture('GRAB');
       return;
     }
     if (count && now < handMessageUntil) {
-      setHandStatus(count, `${action}!`, 'event');
+      setHandStatus(count, 'GRAB!', 'event');
       return;
     }
 
     const gestures = (results.gestures ?? []).map((items) => items[0]);
     if (!count) {
       setHandStatus(count, 'TRACKING LOST');
-    } else if (action === 'CLAP' && handGestures.clapArmed) {
-      setHandStatus(count, 'CLAP READY', 'ready');
     } else if (gestures.some((gesture) => gesture?.categoryName === 'Open_Palm' && gesture.score >= GRAB_SETTINGS.openConfidence)) {
       setHandStatus(count, 'PALM OPEN', 'ready');
     } else if (gestures.some((gesture) => gesture?.categoryName === 'Closed_Fist' && gesture.score >= GRAB_SETTINGS.fistConfidence)) {
@@ -886,4 +886,4 @@ async function initializeGame(){
 }
 
 initializeGame();
-console.info('[Blink & Stitch] Initializing. Use Space, C, or G to test without a camera.');
+console.info('[Blink & Stitch] Initializing. Use Space or G to test without a camera.');
