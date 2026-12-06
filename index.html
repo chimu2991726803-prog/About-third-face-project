@@ -70,19 +70,19 @@
           <div class="top-hint">↓ &nbsp;FALLING PIECES&nbsp; ↓</div>
           <div class="ready-hint" id="readyHint">✳ NOW · BLINK!</div>
 
-          <div class="doll-body" aria-hidden="true">
-            <div class="dress-detail"></div><div class="dress-heart">♥</div>
-            <div class="doll-neck"></div>
-          </div>
-          <div class="head-wrap" id="headWrap">
-            <div class="doll-ear ear-left"></div><div class="doll-ear ear-right"></div>
-            <div class="doll-face" id="faceTarget">
-              <div class="face-weave"></div>
-              <div class="face-center-seam"></div>
-              <div class="cheek-patch cheek-left"></div><div class="cheek-patch cheek-right"></div>
-              <span class="face-stamp">YOUR<br />FACE</span>
+          <div class="doll-layer" aria-hidden="true">
+            <div class="doll-art">
+              <img
+                class="doll-image"
+                id="dollImage"
+                src="./assets/doll/doll_face.png"
+                width="1086"
+                height="1448"
+                alt=""
+                draggable="false"
+              />
+              <div class="face-target" id="faceTarget"></div>
             </div>
-            <div class="wool-hair tuft-one"></div><div class="wool-hair tuft-two"></div><div class="wool-hair tuft-three"></div>
           </div>
           <div class="parts-layer" id="partsLayer"></div>
           <div class="catch-sparkles" id="catchSparkles" aria-hidden="true"></div>

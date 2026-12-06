@@ -13,6 +13,16 @@ const MEDIAPIPE_JS = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MED
 const MEDIAPIPE_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
 const ASSET_MANIFEST_URL = './assets/felt-face-assets-pack/assets/manifest.json';
 
+// Percentages of the whole doll PNG, including its transparent margins.
+// x/y move the center; rx/ry set the horizontal/vertical radii.
+// Add ?debugFace to the page URL to show the collision outline.
+const FACE_CAPTURE = {
+  x: 49.8,
+  y: 50.7,
+  rx: 34.5,
+  ry: 23.5,
+};
+
 // To change the game, edit these rounds. No fixed positions / facial slots.
 const ROUNDS = [
   { type: 'eye',  goal: 2, label: '眼睛',  title: '两只眼睛',   prompt: '当眼睛经过布娃娃的脸时，眨一下眼。' },
@@ -25,6 +35,7 @@ const FEATURE_MAX_EDGE = {eye:82,nose:70,mouth:96,brow:108};
 const featureAssets = Object.fromEntries(FEATURE_TYPES.map(type => [type,[]]));
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
+const dollImage = $('dollImage');
 const faceTarget = $('faceTarget');
 const partsLayer = $('partsLayer');
 const video = $('webcam');
@@ -62,9 +73,25 @@ const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const lerp = (a,b,t) => a+(b-a)*t;
 const rand = (a,b) => a+Math.random()*(b-a);
 const pick = (items) => items[Math.floor(Math.random()*items.length)];
-const stageRect = () => stage.getBoundingClientRect();
-const faceRect = () => faceTarget.getBoundingClientRect();
 const fmt = (value) => `${Math.round(value*100)}%`;
+
+function boundsInPartsLayer(element) {
+  const bounds = element.getBoundingClientRect();
+  const layer = partsLayer.getBoundingClientRect();
+  return {
+    x: bounds.left - layer.left,
+    y: bounds.top - layer.top,
+    width: bounds.width,
+    height: bounds.height,
+  };
+}
+
+function faceEllipse() {
+  const face = boundsInPartsLayer(faceTarget);
+  const rx = face.width / 2;
+  const ry = face.height / 2;
+  return { x: face.x + rx, y: face.y + ry, rx, ry };
+}
 
 function toast(message) {
   const el=$('toast'); el.textContent=message; el.classList.add('show');
@@ -112,7 +139,6 @@ async function loadFeatureAssets() {
     if(!featureAssets[type].length)throw new Error(`manifest.json 中没有可用的 ${type} 素材`);
   }
   await Promise.all(FEATURE_TYPES.flatMap(type=>featureAssets[type]).map(asset=>preloadImage(asset.url)));
-  assetsReady=true;
 }
 
 function featureDimensions(asset) {
@@ -154,12 +180,12 @@ function createPart(type) {
   expression.appendChild(image);
   dom.appendChild(expression);
   partsLayer.appendChild(dom);
-  const sr=stageRect(); const fr=faceRect();
-  // Drop lanes overlap the doll's entire face: it can land ANYWHERE inside the silhouette.
-  const centerX=fr.left-sr.left+fr.width*rand(.08,.92);
+  const face = faceEllipse();
+  const centerX = face.x + rand(-face.rx, face.rx);
+  const maxX = Math.max(0, partsLayer.clientWidth - dims[0]);
   const wobble=rand(1.5,6.5);
   const part={id:++nextId,el:dom,expressionEl:expression,asset,type,w:dims[0],h:dims[1],
-    x:clamp(centerX-dims[0]/2,4,sr.width-dims[0]-4),y:-dims[1]-rand(0,65),
+    x:clamp(centerX-dims[0]/2,0,maxX),y:-dims[1]-rand(0,65),
     fallSpeed:rand(95,135),gravity:rand(14,28),drift:rand(-9,9),wave:wobble,phase:rand(0,6.3),angle:rand(-18,18),
     attached:false,uv:null,
   };
@@ -171,24 +197,20 @@ function createPart(type) {
 function positionPart(part) {
   part.el.style.transform=`translate3d(${part.x.toFixed(1)}px,${part.y.toFixed(1)}px,0) rotate(${part.angle.toFixed(1)}deg)`;
 }
-function insideFace(part) {
-  const sr=stageRect(),fr=faceRect();
-  const centerX=part.x+part.w*.5+sr.left;
-  const centerY=part.y+part.h*.5+sr.top;
-  const rx=fr.width*.48,ry=fr.height*.49;
-  const dx=(centerX-(fr.left+fr.width/2))/rx;
-  const dy=(centerY-(fr.top+fr.height/2))/ry;
-  return (dx*dx+dy*dy)<=1;
+function insideFace(part, face) {
+  // Test the piece's center, so an edge can overhang and pieces can overlap.
+  const dx = (part.x + part.w / 2 - face.x) / face.rx;
+  const dy = (part.y + part.h / 2 - face.y) / face.ry;
+  return dx * dx + dy * dy <= 1;
 }
+
 function findCatchCandidate() {
-  const sr=stageRect(),fr=faceRect();
-  const cx=fr.left-sr.left+fr.width/2;
-  const cy=fr.top-sr.top+fr.height/2;
-  return falling.filter(insideFace).sort((a,b)=>{
-    const da=(a.x+a.w/2-cx)**2+(a.y+a.h/2-cy)**2;
-    const db=(b.x+b.w/2-cx)**2+(b.y+b.h/2-cy)**2;
-    return da-db;
-  })[0] ?? null;
+  const face = faceEllipse();
+  const distanceSquared = (part) => (part.x + part.w / 2 - face.x) ** 2
+    + (part.y + part.h / 2 - face.y) ** 2;
+  return falling
+    .filter((part) => insideFace(part, face))
+    .sort((a, b) => distanceSquared(a) - distanceSquared(b))[0] ?? null;
 }
 function fireworks(part) {
   const holder=$('catchSparkles');
@@ -207,10 +229,11 @@ function freezePart(part) {
   part.el.classList.add('captured');
   setTimeout(()=>part.el.classList.add('stitched-in'),720);
   part.el.style.willChange='auto';
-  const sr=stageRect(),fr=faceRect();
-  // Save the relative position within the actual face, so resizing doesn't rearrange features.
-  part.uv={u:(part.x+part.w/2-(fr.left-sr.left))/fr.width,
-           v:(part.y+part.h/2-(fr.top-sr.top))/fr.height};
+  const image = boundsInPartsLayer(dollImage);
+  part.uv = {
+    u: (part.x + part.w / 2 - image.x) / image.width,
+    v: (part.y + part.h / 2 - image.y) / image.height,
+  };
   if(part.type==='eye') part.side=attached.filter(p=>p.type==='eye').length===0?'left':'right';
   if(part.type==='brow') part.side=attached.filter(p=>p.type==='brow').length===0?'left':'right';
   attached.push(part);
@@ -448,12 +471,12 @@ function manualBlink(){
     setTimeout(()=>{if(!cameraActive)showBlinkMeter(0);},330);
   }
 }
-function onResize(){
-  const sr=stageRect(),fr=faceRect();
-  for(const part of attached){
-    if(!part.uv)continue;
-    part.x=(fr.left-sr.left)+fr.width*part.uv.u-part.w/2;
-    part.y=(fr.top-sr.top)+fr.height*part.uv.v-part.h/2;
+function onResize() {
+  if (!attached.length) return;
+  const image = boundsInPartsLayer(dollImage);
+  for (const part of attached) {
+    part.x = image.x + image.width * part.uv.u - part.w / 2;
+    part.y = image.y + image.height * part.uv.v - part.h / 2;
     positionPart(part);
   }
 }
@@ -474,7 +497,11 @@ function renderFrame(now){
       if(p.y>stage.clientHeight+80){p.el.remove();falling.splice(i,1);}
     }
   }
-  const ready=gameMode==='catch' && falling.some(insideFace);
+  let ready = false;
+  if (gameMode === 'catch' && falling.length) {
+    const face = faceEllipse();
+    ready = falling.some((part) => insideFace(part, face));
+  }
   faceTarget.classList.toggle('can-catch',ready);
   $('readyHint').classList.toggle('visible',ready);
   applyExpressions(now);
@@ -489,14 +516,26 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();manualBlink();
   }
 });
-window.addEventListener('resize',onResize);
+const dollResizeObserver = new ResizeObserver(onResize);
+dollResizeObserver.observe(partsLayer);
+dollResizeObserver.observe(dollImage);
 window.addEventListener('beforeunload',()=>{if(stream)stream.getTracks().forEach(t=>t.stop());});
 
 async function initializeGame(){
+  for (const [name, value] of Object.entries(FACE_CAPTURE)) {
+    faceTarget.style.setProperty(`--face-${name}`, `${value}%`);
+  }
+  faceTarget.classList.toggle('debug', new URLSearchParams(location.search).has('debugFace'));
   updateRoundUI();
   requestAnimationFrame(renderFrame);
   try{
-    await loadFeatureAssets();
+    await Promise.all([
+      loadFeatureAssets(),
+      dollImage.decode().catch(() => {
+        throw new Error(`娃娃 PNG 无法读取：${dollImage.getAttribute('src')}`);
+      }),
+    ]);
+    assetsReady = true;
     gameMode='catch';
     createPart('eye');
     $('detectFeedback').textContent='毛毡 PNG 素材已就绪，等待眨眼 ...';
