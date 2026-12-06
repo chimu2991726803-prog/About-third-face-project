@@ -1,4 +1,4 @@
-n b m n#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Download official MediaPipe task models into models/."""
 
 import argparse
@@ -37,7 +37,7 @@ def download_model(name: str) -> None:
     url = (
         f"https://storage.googleapis.com/mediapipe-models/"
         f"{task_name}/{task_name}/float16/1/{task_name}.task"
-    )‘
+    )
     MODEL_DIRECTORY.mkdir(parents=True, exist_ok=True)
     destination = MODEL_DIRECTORY / f"{task_name}.task"
     temporary = None
