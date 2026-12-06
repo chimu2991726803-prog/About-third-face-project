@@ -92,6 +92,14 @@
   text-align: right;
 }
 
+.model-status[data-state="READY"] {
+  color: #4c6655;
+}
+
+.model-status[data-state="FAILED"] {
+  color: var(--rose-dark);
+}
+
 .hand-feedback {
   margin: 10px 0 0;
   padding: 7px 8px;

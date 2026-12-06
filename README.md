@@ -50,13 +50,13 @@ http://localhost:8000
 
 ### MediaPipe 如何工作
 
-- JS 库：`@mediapipe/tasks-vision` 固定版本 `1.1.1`，网页动态从 jsDelivr 加载。
-- WASM：同版本 jsDelivr。
-- `.task` 模型优先从 `models/face_landmarker.task` 和 `models/gesture_recognizer.task` 加载，缺失时使用 Google 官方模型地址。
+- JS 和 WASM 从 unpkg 加载固定版本的 `@mediapipe/tasks-vision@1.1.1`。
+- `.task` 模型优先从 `models/face_landmarker.task` 和 `models/gesture_recognizer.task` 加载。本地文件无法初始化时，才会尝试 Google 官方远程模型。
+- 相机面板分别显示两个模型的来源（`LOCAL` 或 `REMOTE`）和初始化结果（`READY` 或 `FAILED`）。将指针移到状态文字上可查看实际 URL。
 - MediaPipe 用 `outputFaceBlendshapes: true` 返回 `eyeBlinkLeft / eyeBlinkRight / jawOpen / mouthSmileLeft / mouthSmileRight / browInnerUp` 等表情系数。
 - Gesture Recognizer 在 `VIDEO` 模式追踪最多两只手。拍手根据归一化的掌心距离和靠近速度判断，握拳需要同一只手先张开再合拢。
 
-首次用真实摄像头时必须能够访问 jsDelivr，且在未下载本地模型时需要能访问 `storage.googleapis.com`。加载失败时先检查 Chrome 开发者工具 Console、网络及权限。
+初始化识别时需要能访问 unpkg。模型切换到远程来源时还需要能访问 `storage.googleapis.com`。加载失败时可在 Chrome 开发者工具 Console 查看原因。
 
 **可选：提前将官方模型保存到项目中**（网络正常时执行一次）：
 
@@ -65,7 +65,7 @@ python3 scripts/download_model.py gesture
 python3 scripts/download_model.py face
 ```
 
-脚本将模型保存到 `models/`。JS 和 WASM 仍通过 jsDelivr 加载。
+脚本将通过完整性检查的模型保存到 `models/`。
 
 ## 从哪里改
 

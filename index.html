@@ -113,8 +113,14 @@
           <div class="tracker-status"><span id="statusDot" class="status-dot"></span><span id="trackerStatus">等待用户开启摄像头</span></div>
           <dl class="camera-diagnostics">
             <div><dt>Camera</dt><dd id="cameraFlag">OFF</dd></div>
-            <div><dt>Face Landmarker</dt><dd id="modelFlag">OFF</dd></div>
-            <div><dt>Gesture Recognizer</dt><dd id="gestureModelFlag">OFF</dd></div>
+            <div>
+              <dt>Face Landmarker</dt>
+              <dd id="modelFlag" class="model-status" aria-live="polite">OFF</dd>
+            </div>
+            <div>
+              <dt>Gesture Recognizer</dt>
+              <dd id="gestureModelFlag" class="model-status" aria-live="polite">OFF</dd>
+            </div>
             <div><dt>当前轮次</dt><dd id="debugRound">01 / 04</dd></div>
             <div><dt>指定动作</dt><dd id="debugAction">BLINK</dd></div>
             <div><dt>手部</dt><dd id="handCount">— / 2</dd></div>

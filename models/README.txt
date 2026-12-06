@@ -1,4 +1,4 @@
-此目录存放 Google MediaPipe 官方模型，网页会先检查本地模型文件。
+此目录存放 Google MediaPipe 官方模型，网页会先用本地文件初始化模型。
 
 Face Landmarker
   python3 scripts/download_model.py face
@@ -8,4 +8,4 @@ Gesture Recognizer
   python3 scripts/download_model.py gesture
   保存为 models/gesture_recognizer.task
 
-缺少本地模型时网页会尝试从 storage.googleapis.com 在线加载。
+本地模型缺失、无法读取或初始化失败时，网页会尝试从 storage.googleapis.com 在线加载。

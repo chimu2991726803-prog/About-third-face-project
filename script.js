@@ -11,8 +11,9 @@ const MODEL_URL =
 const GESTURE_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
 const MEDIAPIPE_VERSION = '1.1.1';
-const MEDIAPIPE_JS = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/vision_bundle.mjs`;
-const MEDIAPIPE_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
+const MEDIAPIPE_BASE = `https://unpkg.com/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}`;
+const MEDIAPIPE_JS = `${MEDIAPIPE_BASE}/vision_bundle.mjs`;
+const MEDIAPIPE_WASM = `${MEDIAPIPE_BASE}/wasm`;
 const ASSET_MANIFEST_URL = './assets/felt-face-assets-pack/assets/manifest.json';
 
 // Percentages of the whole doll PNG, including its transparent margins.
@@ -113,7 +114,19 @@ function setCameraStatus(text,kind='') {
   $('trackerStatus').textContent=text;
   $('statusDot').className=`status-dot ${kind}`;
 }
-function setModelStatus(text) { $('modelFlag').textContent=text; }
+function setModelStatus(id, state, source = '', path = '', detail = '') {
+  const badge = $(id);
+  badge.dataset.state = state;
+  badge.dataset.source = source;
+  badge.dataset.modelPath = path;
+  badge.textContent = source ? `${source} · ${state}` : state;
+  badge.title = [path, detail].filter(Boolean).join('\n');
+}
+
+function markModelInferenceFailed(id, error) {
+  const { source, modelPath } = $(id).dataset;
+  setModelStatus(id, 'FAILED', source, modelPath, error.message);
+}
 
 async function preloadImage(src) {
   await new Promise((resolve,reject)=>{
@@ -451,44 +464,58 @@ function stopCamera() {
   showBlinkMeter(0);
 }
 
-async function chooseModelPath(filename, fallbackUrl) {
-  const localUrl = new URL(`./models/${filename}`, location.href);
-  try {
-    const response = await fetch(localUrl, { method: 'HEAD', cache: 'no-store' });
-    const length = Number(response.headers.get('content-length') || 0);
-    if (response.ok && (length > 100000 || response.headers.get('content-type')?.includes('octet-stream'))) {
-      return localUrl.href;
-    }
-  } catch (_) {
-    // The hosted model also supports servers without local model files or HEAD.
-  }
-  return fallbackUrl;
-}
-
-async function loadVisionModel(taskName, filename, fallbackUrl, options) {
+function loadVisionRuntime() {
   visionRuntime ??= import(MEDIAPIPE_JS)
     .then(async (tasks) => ({ tasks, files: await tasks.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM) }))
     .catch((error) => {
       visionRuntime = null;
       throw error;
     });
+  return visionRuntime;
+}
 
-  const [{ tasks, files }, modelAssetPath] = await Promise.all([
-    visionRuntime,
-    chooseModelPath(filename, fallbackUrl),
-  ]);
-  return tasks[taskName].createFromOptions(files, {
-    baseOptions: { modelAssetPath, delegate: 'CPU' },
-    runningMode: 'VIDEO',
-    ...options,
-  });
+async function loadVisionModel(taskName, statusId, filename, fallbackUrl, options) {
+  setModelStatus(statusId, 'LOADING');
+  let runtime;
+  try {
+    runtime = await loadVisionRuntime();
+  } catch (error) {
+    setModelStatus(statusId, 'FAILED', '', '', `MediaPipe JS/WASM：${error.message}`);
+    throw error;
+  }
+
+  const { tasks, files } = runtime;
+  const localUrl = new URL(`./models/${filename}`, location.href).href;
+  const sources = [
+    { source: 'LOCAL', modelAssetPath: localUrl },
+    { source: 'REMOTE', modelAssetPath: fallbackUrl },
+  ];
+
+  for (const { source, modelAssetPath } of sources) {
+    setModelStatus(statusId, 'LOADING', source, modelAssetPath);
+    try {
+      const initializedModel = await tasks[taskName].createFromOptions(files, {
+        baseOptions: { modelAssetPath, delegate: 'CPU' },
+        runningMode: 'VIDEO',
+        ...options,
+      });
+      setModelStatus(statusId, 'READY', source, modelAssetPath);
+      console.info(`[${taskName}] ${source} READY`, modelAssetPath);
+      return initializedModel;
+    } catch (error) {
+      if (source === 'REMOTE') {
+        setModelStatus(statusId, 'FAILED', source, modelAssetPath, error.message);
+        throw error;
+      }
+      console.warn(`[${taskName}] 本地模型无法初始化，尝试官方远程模型。`, modelAssetPath, error);
+    }
+  }
 }
 
 async function loadFaceModel() {
   try {
     if (!model) {
-      setModelStatus('LOADING');
-      model = await loadVisionModel('FaceLandmarker', 'face_landmarker.task', MODEL_URL, {
+      model = await loadVisionModel('FaceLandmarker', 'modelFlag', 'face_landmarker.task', MODEL_URL, {
         numFaces: 1,
         outputFaceBlendshapes: true,
         minFaceDetectionConfidence: 0.5,
@@ -496,11 +523,9 @@ async function loadFaceModel() {
         minTrackingConfidence: 0.5,
       });
     }
-    setModelStatus('READY');
     setCameraStatus('面部模型就绪，请正对摄像头。', 'on');
   } catch (error) {
     console.error('[Face Landmarker]', error);
-    setModelStatus('FAILED');
     setCameraStatus('人脸模型加载失败，眨眼可用空格模拟。', 'error');
   }
 }
@@ -508,19 +533,16 @@ async function loadFaceModel() {
 async function loadHandModel() {
   try {
     if (!handModel) {
-      $('gestureModelFlag').textContent = 'LOADING';
-      handModel = await loadVisionModel('GestureRecognizer', 'gesture_recognizer.task', GESTURE_MODEL_URL, {
+      handModel = await loadVisionModel('GestureRecognizer', 'gestureModelFlag', 'gesture_recognizer.task', GESTURE_MODEL_URL, {
         numHands: 2,
         minHandDetectionConfidence: 0.5,
         minHandPresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
       });
     }
-    $('gestureModelFlag').textContent = 'READY';
     setHandStatus(gameMode === 'expression' ? null : 0, gameMode === 'expression' ? 'STANDBY' : 'TRACKING LOST');
   } catch (error) {
     console.error('[Gesture Recognizer]', error);
-    $('gestureModelFlag').textContent = 'FAILED';
     setHandStatus(null, '手部模型加载失败，可用 C 或 G 模拟。', 'error');
   }
 }
@@ -577,7 +599,7 @@ function analyzeHands(now) {
     const failedModel = handModel;
     handModel = null;
     handGestures.reset();
-    $('gestureModelFlag').textContent = 'FAILED';
+    markModelInferenceFailed('gestureModelFlag', error);
     setHandStatus(null, '手部识别中断，可用 C 或 G 模拟。', 'error');
     failedModel.close();
   }
@@ -627,7 +649,7 @@ function analyzeFrame(now){
     const failedModel = model;
     model = null;
     faceMetrics = {};
-    setModelStatus('FAILED');
+    markModelInferenceFailed('modelFlag', error);
     failedModel.close();
   }
 }
