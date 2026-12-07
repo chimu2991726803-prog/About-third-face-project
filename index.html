@@ -8,17 +8,38 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <div class="page-wrap">
+  <main class="page-wrap mode-page" id="modePicker" aria-labelledby="modeTitle">
+    <header class="mode-intro stitched">
+      <h1 id="modeTitle" tabindex="-1">BLINK <i>&amp;</i> STITCH<span class="brand-period">.</span></h1>
+      <p>选一种方式，做一张只属于你的脸。</p>
+    </header>
+    <nav class="mode-choices" aria-label="选择模式">
+      <a class="mode-choice stitched" href="#stitch">
+        <span class="round-label">MODE 01</span>
+        <strong>BLINK &amp; STITCH</strong>
+        <span>眨眼或握拳，把五官缝到毛毡娃娃脸上。</span>
+      </a>
+      <a class="mode-choice stitched" href="#draw">
+        <span class="round-label">MODE 02</span>
+        <strong>DRAW YOUR FACE</strong>
+        <span>用鼠标或捏合手势，在镜面上画出会动的五官。</span>
+      </a>
+    </nav>
+    <button class="btn btn-outline" id="pickerCameraStop" type="button" hidden>关闭仍在运行的摄像头</button>
+  </main>
+
+  <div class="page-wrap" id="stitchMode" hidden>
     <header class="topbar stitched">
       <div class="brand-area">
         <span class="brand-mark" aria-hidden="true">✳</span>
         <div>
           <div class="eyebrow">AN INTERACTIVE FACE-MAKING EXPERIMENT</div>
-          <h1>BLINK <i>&</i> STITCH<span class="brand-period">.</span></h1>
+          <h1 id="stitchTitle" tabindex="-1">BLINK <i>&</i> STITCH<span class="brand-period">.</span></h1>
           <p>眨眼、握拳，为布娃娃缝上一张奇怪的脸。</p>
         </div>
       </div>
       <div class="topbar-actions">
+        <a class="mode-back btn btn-outline" href="#">BACK · 模式选择</a>
         <div class="model-brief"><span id="cameraLight" class="lamp"></span><span id="cameraBrief">相机未启动</span></div>
         <button class="btn btn-cream" id="resetBtn" type="button">↻ 重新开始</button>
         <button class="btn btn-raspberry" id="cameraBtn" type="button">◉ 启动摄像头</button>
@@ -159,8 +180,73 @@
     <footer class="footer-line"><span>BLINK & STITCH © CONCEPT PROTOTYPE</span><span>HTML · CSS · JAVASCRIPT · MEDIAPIPE</span></footer>
   </div>
 
+  <main class="page-wrap draw-page" id="drawMode" aria-labelledby="drawTitle" hidden>
+    <header class="topbar stitched">
+      <div class="brand-area">
+        <div>
+          <h1 id="drawTitle" tabindex="-1">DRAW YOUR FACE</h1>
+          <p>绘制你的面孔 <strong id="drawPhase">· DRAWING</strong></p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <a class="mode-back btn btn-outline" href="#">BACK · 模式选择</a>
+        <button class="btn btn-raspberry" id="drawCameraBtn" type="button">启动摄像头</button>
+      </div>
+    </header>
+
+    <div class="draw-layout">
+      <section class="draw-preview" aria-label="镜面绘画区">
+        <div class="draw-viewport" id="drawViewport" data-input="pointer">
+          <p class="draw-placeholder" id="drawPlaceholder">启动摄像头，在镜面上绘画。也可以直接用鼠标试画。</p>
+          <canvas id="drawCanvas" aria-label="绘画画布"></canvas>
+          <span class="draw-cursor" id="drawCursor" aria-hidden="true" hidden></span>
+        </div>
+        <p class="draw-status" id="drawStatus" role="status">摄像头未开启 · 可用鼠标绘画</p>
+        <div class="draw-actions">
+          <button class="btn btn-cream" id="drawUndo" type="button">UNDO · 撤销</button>
+          <button class="btn btn-cream" id="drawRedo" type="button">REDO · 恢复</button>
+          <button class="btn btn-outline" id="drawClear" type="button">CLEAR · 清空</button>
+          <button class="btn btn-outline" id="drawEdit" type="button" hidden>EDIT · 继续绘画</button>
+          <button class="btn btn-raspberry" id="drawDone" type="button">DONE · 完成</button>
+        </div>
+      </section>
+
+      <aside class="draw-tools card stitched" aria-label="绘画工具">
+        <fieldset id="drawTools">
+          <legend>绘画工具</legend>
+          <label for="drawFeature">五官分类</label>
+          <select id="drawFeature">
+            <option value="left-eye">LEFT EYE · 左眼</option>
+            <option value="right-eye">RIGHT EYE · 右眼</option>
+            <option value="nose">NOSE · 鼻子</option>
+            <option value="mouth">MOUTH · 嘴巴</option>
+            <option value="left-brow">LEFT BROW · 左眉</option>
+            <option value="right-brow">RIGHT BROW · 右眉</option>
+          </select>
+          <label for="drawInput">输入方式</label>
+          <select id="drawInput">
+            <option value="pointer">鼠标 / 触控</option>
+            <option value="gesture">手势 · 捏合绘画</option>
+          </select>
+          <div class="draw-tool-buttons" aria-label="选择画笔或橡皮擦">
+            <button class="btn btn-cream" id="drawBrush" type="button" aria-pressed="true">BRUSH</button>
+            <button class="btn btn-cream" id="drawEraser" type="button" aria-pressed="false">ERASER</button>
+          </div>
+          <div class="draw-tool-setting">
+            <label for="drawColor">COLOR · 颜色</label>
+            <input id="drawColor" type="color" value="#000000" />
+          </div>
+          <label for="drawSize">SIZE · 粗细 <output id="drawSizeValue" for="drawSize">5 px</output></label>
+          <input id="drawSize" type="range" min="1" max="36" value="5" />
+        </fieldset>
+        <p id="drawToolHint">笔画归入所选五官。橡皮擦作用于当前分类。</p>
+      </aside>
+    </div>
+  </main>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="./hand-gestures.js" defer></script>
+  <script src="./draw-face.js" defer></script>
   <script src="./script.js" defer></script>
 </body>
 </html>

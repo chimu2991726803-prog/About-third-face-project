@@ -484,3 +484,242 @@
   .feature-image {animation:none}
   .feature.captured .feature-image {animation:png-stitch-settle .01s both}
 }
+
+/* Mode selection and the face drawing studio. */
+.mode-page {
+  display: grid;
+  width: min(100%, 1020px);
+  min-height: min(680px, 100svh);
+  align-content: center;
+  gap: 18px;
+}
+
+.mode-intro {
+  padding: clamp(24px, 6vw, 70px);
+  background: #fbf1df;
+}
+
+.mode-intro h1 {
+  margin: 0;
+  font-size: clamp(32px, 8vw, 76px);
+  line-height: 1;
+  letter-spacing: -.07em;
+}
+
+.mode-intro i {
+  color: var(--rose);
+  font-family: Georgia, serif;
+  font-weight: 400;
+}
+
+.mode-intro p {
+  margin: 15px 0 0;
+  color: var(--ink-soft);
+}
+
+.mode-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.mode-choice {
+  display: grid;
+  gap: 8px;
+  padding: clamp(21px, 4vw, 36px);
+  background: #fbf5e9;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color .15s;
+}
+
+.mode-choice:hover,
+.mode-choice:focus-visible {
+  background: #f7e5e2;
+}
+
+.mode-choice strong {
+  font-size: clamp(17px, 3.4vw, 26px);
+  line-height: 1.2;
+}
+
+.mode-choice span:last-child {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+#pickerCameraStop {
+  justify-self: start;
+}
+
+.mode-back {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.draw-page {
+  max-width: 1320px;
+}
+
+.draw-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 250px);
+  gap: 18px;
+  margin-top: 20px;
+  align-items: start;
+}
+
+.draw-viewport {
+  position: relative;
+  height: clamp(360px, 68svh, 720px);
+  overflow: hidden;
+  isolation: isolate;
+  border: 5px solid #dfc8b7;
+  border-radius: 16px;
+  background: #d9cbbf;
+  box-shadow: var(--shadow);
+}
+
+.draw-viewport > video,
+.draw-viewport > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.draw-viewport > video {
+  object-fit: contain;
+  transform: scaleX(-1);
+}
+
+.draw-viewport > canvas {
+  z-index: 2;
+  touch-action: none;
+}
+
+.draw-viewport[data-input="pointer"] > canvas {
+  cursor: crosshair;
+}
+
+.draw-placeholder {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.draw-cursor {
+  position: absolute;
+  z-index: 3;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fffaf0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #60473d;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.draw-cursor[data-pinched="true"] {
+  background: var(--rose);
+}
+
+.draw-status,
+.draw-tools p {
+  margin: 12px 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.draw-actions,
+.draw-tool-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.draw-tools fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.draw-tools legend {
+  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.draw-tools label {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.draw-tools select {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--stitch);
+  border-radius: 7px;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.draw-tools input {
+  accent-color: var(--rose);
+}
+
+.draw-tool-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.draw-tool-buttons .btn {
+  padding-inline: 11px;
+}
+
+.draw-tool-buttons [aria-pressed="true"] {
+  background: #f0d6db;
+  color: var(--rose-dark);
+}
+
+.draw-tools button:disabled,
+.draw-actions button:disabled {
+  opacity: .48;
+  cursor: default;
+}
+
+.mode-page[hidden],
+#stitchMode[hidden],
+.draw-page[hidden] {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .draw-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .draw-viewport {
+    height: clamp(270px, 53svh, 530px);
+  }
+}
+
+@media (max-width: 480px) {
+  .mode-choices {
+    grid-template-columns: 1fr;
+  }
+}
